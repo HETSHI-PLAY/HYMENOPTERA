@@ -54,15 +54,15 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8], mode_0600: bool) -> std::io::Re
 }
 
 pub fn write_json_atomic<T: Serialize>(path: &Path, data: &T) -> std::io::Result<()> {
-    let mut json = serde_json::to_string_pretty(data)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let mut json =
+        serde_json::to_string_pretty(data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     json.push('\n');
     write_bytes_atomic(path, json.as_bytes(), false)
 }
 
 pub fn write_json_atomic_secure<T: Serialize>(path: &Path, data: &T) -> std::io::Result<()> {
-    let mut json = serde_json::to_string_pretty(data)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let mut json =
+        serde_json::to_string_pretty(data).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     json.push('\n');
     write_bytes_atomic(path, json.as_bytes(), true)
 }

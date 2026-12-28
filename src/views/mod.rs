@@ -38,12 +38,7 @@ pub fn fmt_wib(iso: &str) -> String {
         return trimmed.to_owned();
     };
     // `core` is YYYY-MM-DDTHH:MM:SS
-    let (yyyy, mm, dd, time) = (
-        &core[0..4],
-        &core[5..7],
-        &core[8..10],
-        &core[11..19],
-    );
+    let (yyyy, mm, dd, time) = (&core[0..4], &core[5..7], &core[8..10], &core[11..19]);
     format!("{dd}/{mm}/{yyyy}, {time}")
 }
 

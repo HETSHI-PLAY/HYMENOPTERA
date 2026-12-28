@@ -1,95 +1,96 @@
 # HYMENOPTERA
 
-Autonomous Wazuh AI Triage, Live Feed, AND-Lock Exclusions & Case Audit History berbasis [Laravel for Rust (`laravel-rust`)](https://github.com/laravel/rust) dengan endpoint HTTP API, SSE realtime stream, mesin triase Wazuh + Ollama, manajemen user PostgreSQL (scrypt Node-compatible), serta antarmuka web `public/`.
+Autonomous Wazuh AI Triage, Live Feed, AND-Lock Exclusions & Case Audit History built with [Laravel for Rust (`laravel-rust`)](https://github.com/laravel/rust), featuring a full HTTP API, realtime SSE streaming, a Wazuh + Ollama triage engine, PostgreSQL user management (Node.js-compatible `scrypt` hashes), and the `public/` web console.
 
-## Fitur Utama
+## Key Features
 
-- **Framework Laravel-Rust (`laravel-rust` v0.1)**: Modular routing (`web.rs`, `api.rs`), dependency container, middleware stack, Artisan-style CLI (`hymenoptera:setup`/`setup`, `hymenoptera:doctor`/`doctor`, `hash-credential`, `key:generate`), dan test harness (`#[laravel::test]`).
-- **Wazuh Indexer Autonomous Worker**: Background scheduler, manual `poll_now` dengan pilihan rentang langsung di satu menu **AI Triage** (`1h`, `12h`, `24h`, `7d`, `watermark`, atau rentang kustom WIB), `catch_up`, `reanalyze_ai`, serta endpoint histori terisolasi `/api/triage/batch24h*` tanpa mengubah watermark utama.
-- **Routing Jalur & Agregasi (`lanes.rs`)**: Pembagian deterministik alert level 7+ ke **Dialihkan A** (Vulnerability), **Dialihkan B** (Agent Health), dan **Jalur 1–4** dengan korelasi lintas jalur 24 jam (`J2↔J4`), korelasi paket `dpkg` pada `J3`, serta pengaturan dinamis lewat **Pengaturan → Routing Jalur & Agregasi**.
-- **Pre-Scoring, MISP / Neuropetra IP Risk Score, & Dedup Semantik (`bge-m3`)**: Penilaian risiko IP lokal Neuropetra maupun MISP IOC (`/attributes/restSearch`), deteksi lonjakan 7 hari, deduplikasi embedding `bge-m3` sebelum memanggil LLM, serta audit lengkap di tab **Filter & Jalur**.
-- **Ollama Micro-Batch Triage & Proteksi GPU**: Klasifikasi `TRUE_POSITIVE`, `NEEDS_REVIEW`, `FALSE_POSITIVE` per-tenant dengan JSON Schema output, salvage parser, retry otomatis + binary split, pembatalan real-time (`CancelSignal`), dan **Ollama/GPU circuit breaker** agar worker tidak membebani VM GPU saat Ollama crash/timeout.
-- **Exclusion Engine**: Aturan AND-lock (`path`, `full_log`, `rule_id`, `src_ip`, `user_agent`, `referer`, `http_status`), saran aturan heuristik maupun AI, pembatasan ukuran regex, serta pruning `excludedAlertMap` saat aturan dihapus.
-- **Hybrid Rust SSR Fragments (`src/views/`)**: Tabel statistik tenant/exclude, kartu riwayat case, tabel model/confusion matrix/antrean/histori evaluasi dapat di-render langsung dari server Rust lewat parameter `?ssr=1` maupun endpoint `/api/triage/fragments/*` (dengan auto-escape HTML & format WIB `UTC+07:00`).
-- **Kontrol Outcome Manual & UX Terkonsolidasi**: Sidebar ringkas berisi **6 menu utama** + panduan pengguna baru (banner 3 langkah & modal `? Panduan`), tombol ubah outcome 1-klik di kartu / *Quick Log* drawer, dan centang massal (`Pilih Semua` / `Centang Jalur`).
-- **Case Handoff & Audit History**: Promote ke Diptera IRIS dengan chunking payload (`MAX_ALERTS_PER_CASE`), token handoff cross-origin 192-bit (TTL 15 menit), dan fetch ulang detail dokumen Wazuh.
-- **Keamanan, Autentikasi, & RBAC Node-Compatible**: Hash `scrypt$<32-hex>$<128-hex>` identik dengan Node.js `crypto.scryptSync`, session cookie `hymenoptera_session`, proteksi password spraying per-IP berbasis `TrustProxies` (`request.ip()`), pembatasan konfigurasi internal `/config.js` saat belum login, admin RBAC untuk mutasi config/probe/purge (`require_admin_if_auth_enabled`), anti-eksfiltrasi kredensial lintas URL, header CSP, serta `--stdin` pada CLI `hash-credential` & `setup`.
+- **Laravel for Rust Framework (`laravel-rust` v0.1)**: Modular routing (`web.rs`, `api.rs`), dependency container, middleware stack, Artisan-style CLI (`hymenoptera:setup`/`setup`, `hymenoptera:doctor`/`doctor`, `hash-credential`, `key:generate`), and test harness (`#[laravel::test]`).
+- **Autonomous Wazuh Indexer Worker**: Background scheduler, manual `poll_now` with range selection directly from the unified **AI Triage** view (`1h`, `12h`, `24h`, `7d`, `watermark`, or custom WIB range), `catch_up`, `reanalyze_ai`, and isolated historical pull endpoints (`/api/triage/batch24h*`) that do not alter the main watermark.
+- **Lane Routing & Aggregation (`lanes.rs`)**: Deterministic routing of level 7+ alerts into **Diverted A** (Vulnerability), **Diverted B** (Agent Health), and **Lanes 1–4** with 24-hour cross-lane correlation (`L2↔L4`), `dpkg` package correlation on `L3`, and runtime configuration via **Settings → Lane Routing & Aggregation**.
+- **Pre-Scoring, MISP / Neuropetra IP Risk Score & Semantic Dedup (`bge-m3`)**: Local Neuropetra IP risk scoring and MISP IOC lookup (`/attributes/restSearch`), 7-day spike detection, `bge-m3` embedding deduplication before calling the LLM, and full auditability in the **Filter & Lanes** tab.
+- **Ollama Micro-Batch Triage & GPU Protection**: Per-tenant classification (`TRUE_POSITIVE`, `NEEDS_REVIEW`, `FALSE_POSITIVE`) with JSON Schema output, salvage parser, automatic retry with binary splitting, real-time cancellation (`CancelSignal`), and an **Ollama/GPU circuit breaker** to avoid overloading the GPU VM when Ollama crashes or times out.
+- **AND-Lock Exclusion Engine**: Multi-condition rules (`path`, `full_log`, `rule_id`, `src_ip`, `user_agent`, `referer`, `http_status`), heuristic and AI-assisted rule suggestions, regex complexity/size limits, and `excludedAlertMap` pruning when rules are deleted.
+- **Hybrid Rust SSR Fragments (`src/views/`)**: Tenant/exclusion stats tables, case history cards, model performance tables, confusion matrix, evaluation queue, and evaluation history can be rendered server-side in Rust via `?ssr=1` or `/api/triage/fragments/*` (with HTML escaping and `UTC+07:00` WIB formatting).
+- **Manual Outcome Controls & Consolidated UX**: Streamlined sidebar with **6 main views**, onboarding guidance (3-step banner and `? Guide` modal), 1-click verdict switching on cards and the *Quick Log* drawer, and bulk selection (`Select All` / `Select Lane`).
+- **Case Handoff & Audit History**: Promotion to Diptera IRIS with payload chunking (`MAX_ALERTS_PER_CASE`), 192-bit cross-origin handoff tokens (15-minute TTL), and on-demand Wazuh document refetching.
+- **Security, Authentication & Node-Compatible RBAC**: `scrypt$<32-hex>$<128-hex>` hashes matching Node.js `crypto.scryptSync`, `hymenoptera_session` cookies, per-IP password-spraying protection backed by `TrustProxies` (`request.ip()`), unauthenticated hiding of internal config in `/config.js`, admin RBAC for config mutations/probes/purges (`require_admin_if_auth_enabled`), cross-URL credential exfiltration protection, CSP headers, and `--stdin` support in `hash-credential` and `setup`.
 
-## Instalasi Cepat (`install.sh`)
+## Quick Install (`install.sh`)
 
-Untuk setup otomatis pada mesin baru, `install.sh` bertindak sebagai *bootstrapper* tipis yang mendelegasikan pembuatan/pembaruan `.env` (`APP_KEY`, `HOST`/`PORT`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `PGPASSWORD`) dan diagnostik ke Rust CLI (`hymenoptera setup` & `hymenoptera doctor`), lalu menjalankan Docker atau Native Rust:
+For automated setup on a fresh machine, `install.sh` acts as a thin bootstrapper that delegates `.env` creation/updates (`APP_KEY`, `HOST`/`PORT`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `PGPASSWORD`) and diagnostics to the Rust CLI (`hymenoptera setup` & `hymenoptera doctor`), then starts either Docker or a native Rust build:
 
 ```bash
 chmod +x install.sh
-./install.sh              # Menu interaktif (Docker atau Native Rust)
-./install.sh --docker     # Build & jalankan via Docker (tidak perlu Rust di host)
-./install.sh --native     # Install/update toolchain Rust resmi (rustup >= 1.99) & build release
-./install.sh --docker -y --port 9999 --admin-user admin  # Mode non-interaktif
+./install.sh              # Interactive menu (Docker or Native Rust)
+./install.sh --docker     # Build & run via Docker (no host Rust required)
+./install.sh --native     # Install/update official Rust toolchain (rustup >= 1.99) & build release
+./install.sh --docker -y --port 9999 --admin-user admin  # Non-interactive mode
 ```
 
-## Menjalankan Lokal
+## Running Locally
 
 ```bash
 cp .env.example .env
 cargo run
 ```
 
-Server berjalan default pada `http://0.0.0.0:9999`.
+By default, the server listens on `http://0.0.0.0:9999`.
 
 ### CLI Utilities (`setup`, `doctor`, `hash-credential`)
 
-HYMENOPTERA menyediakan perintah Artisan-style di `src/console/`:
+HYMENOPTERA provides Artisan-style commands under `src/console/`:
 
 ```bash
-# 1. Inisialisasi/perbarui .env secara aman (atomic write chmod 0600, pertahankan rahasia lama)
+# 1. Safely initialize/update .env (atomic write with chmod 0600, preserves existing secrets)
 cargo run -- setup --env-file .env --example .env.example
-# Opsi tambahan: --port 9999 --admin-user admin --admin-password-stdin --postgres-image <img> --non-interactive --force-app-key --skip-pg-password
+# Extra flags: --port 9999 --admin-user admin --admin-password-stdin --postgres-image <img> --non-interactive --force-app-key --skip-pg-password
 
-# 2. Diagnostik kesiapan runtime (.env, APP_KEY, Auth/DB, DATA_DIR, integrasi, & LAN)
+# 2. Runtime readiness diagnostics (.env, APP_KEY, Auth/DB, DATA_DIR, integrations & LAN)
 cargo run -- doctor
-cargo run -- doctor --check-network   # Sekaligus tes koneksi ke Wazuh, Ollama, MISP, IP Intel, Diptera
-cargo run -- doctor --json            # Format JSON untuk automasi / CI
+cargo run -- doctor --check-network   # Also probes Wazuh, Ollama, MISP, IP Intel, and Diptera
+cargo run -- doctor --json            # JSON output for automation / CI
 
-# 3. Membuat hash password (scrypt) atau hash API secret (sha256)
-# Disarankan memakai --stdin agar rahasia tidak tampil di `ps`/`/proc`
-printf '%s\n' "password-rahasia" | cargo run -- hash-credential hash --stdin
-cargo run -- hash-credential hash-secret "api-secret-rahasia"
+# 3. Generate a password hash (scrypt) or API secret hash (sha256)
+# Prefer --stdin so secrets do not appear in `ps`/`/proc`
+printf '%s\n' "your-secret-password" | cargo run -- hash-credential hash --stdin
+cargo run -- hash-credential hash-secret "your-api-secret"
 ```
 
-*(Alias penuh juga tersedia: `hymenoptera:setup` dan `hymenoptera:doctor`. Di dalam Docker, jalankan lewat `docker compose exec hymenoptera hymenoptera doctor --check-network`.)*
+*(Full aliases are also available: `hymenoptera:setup` and `hymenoptera:doctor`. Inside Docker, run `docker compose exec hymenoptera hymenoptera doctor --check-network`.)*
 
-## Pengujian
+## Testing
 
 ```bash
 cargo test
 cargo clippy --all-targets -- -D warnings
+cargo fmt --check
 ```
 
 ## Docker
 
-`Dockerfile` memakai multi-stage build (`rust:1-bookworm` dengan linker `clang` + `lld` → `debian:bookworm-slim`) dengan split compile layer agar layer dependency ter-cache terpisah dari kode aplikasi (`src/`) dan file frontend (`public/`) disalin langsung di stage runtime (kompatibel *classic builder* maupun BuildKit):
+`Dockerfile` uses a multi-stage build (`rust:1-bookworm` with `clang` + `lld` → `debian:bookworm-slim`) with split compilation layers so dependencies are cached separately from application source (`src/`), and frontend assets (`public/`) are copied directly into the runtime stage (compatible with both the classic builder and BuildKit):
 
 ```bash
 cp .env.example .env
 docker compose up -d --build && docker image prune -f
 ```
 
-- **Database default (`malisper/pgrust:v0.4-beta`)**: `docker-compose.yml` memakai `pgrust` (kompatibel wire-protocol PostgreSQL, volume `hymenoptera_pgrust_data`). Jika membutuhkan fallback stabil, set `POSTGRES_IMAGE=postgres:16-alpine` di `.env` (atau lewat `setup --postgres-image postgres:16-alpine`).
-- **VM RAM terbatas (4–8 GB)**: Set `CARGO_BUILD_JOBS=2` di `.env` untuk membatasi paralelisme kompilasi Rust di Docker agar tidak memicu *swap*.
+- **Default database (`malisper/pgrust:v0.4-beta`)**: `docker-compose.yml` uses `pgrust` (PostgreSQL wire-protocol compatible, volume `hymenoptera_pgrust_data`). For a stable fallback, set `POSTGRES_IMAGE=postgres:16-alpine` in `.env` (or pass `setup --postgres-image postgres:16-alpine`).
+- **Low-RAM VMs (4–8 GB)**: Set `CARGO_BUILD_JOBS=2` in `.env` to cap parallel Rust compilation jobs inside Docker and prevent heavy swapping.
 
-> **Catatan Ubuntu 24.04 (`noble`):** jika memakai repository bawaan Ubuntu, pasang `sudo apt-get install -y docker-compose-v2 docker-buildx` agar BuildKit aktif dan `docker image prune -f` tidak ikut menghapus cache builder. `docker-compose.yml` juga membatasi log container (`10m × 3` file per service).
+> **Ubuntu 24.04 (`noble`) note:** When using the default Ubuntu repositories, install `sudo apt-get install -y docker-compose-v2 docker-buildx` so BuildKit is enabled and `docker image prune -f` does not drop the builder cache. `docker-compose.yml` also rotates container logs (`10m × 3` files per service).
 
-## Akses dari IP Private (LAN) & IP DHCP
+## Private LAN & DHCP Access
 
-HYMENOPTERA siap diakses dari perangkat lain di jaringan LAN (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `100.64.x.x`, maupun `.local`) tanpa perlu mengubah konfigurasi tiap kali IP DHCP server berganti:
+HYMENOPTERA is ready for access from other devices on a private LAN (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`, `100.64.x.x`, or `.local`) without editing configuration whenever the server's DHCP IP changes:
 
-1. **Bind semua interface (`0.0.0.0:9999`)**: Baik `cargo run` maupun `docker compose` otomatis listen di `0.0.0.0:9999` dan menampilkan `lan_urls` di log startup. Cek IP host saat ini via `hostname -I` lalu buka `http://<IP-LAN-SERVER>:9999` dari PC lain.
-2. **Bebas pindah IP (DHCP-friendly)**:
-   - Biarkan `HYMENOPTERA_PUBLIC_URL` kosong (atau `auto`): `/config.js` dan handoff Diptera otomatis mengikuti header `Host` / `X-Forwarded-Host` yang sedang dipakai browser.
-   - Untuk `DIPTERA_URL`, gunakan `http://{host}:8787` (jika Diptera berjalan di mesin yang sama) atau `http://localhost:8787` (browser pada klien LAN otomatis mengganti `localhost` dengan IP server yang dibuka).
-   - Set `COOKIE_SECURE=auto` (atau `false`): login cookie tetap diterima browser lewat `http://<IP-LAN>:9999` biasa, dan otomatis memakai flag `Secure` jika nantinya diletakkan di belakang reverse proxy HTTPS.
-   - Untuk Docker (`docker-compose.yml`), `host.docker.internal` sudah diarahkan ke gateway host (`host-gateway`) agar container bisa mengakses layanan lokal host (Ollama/Neuropetra/Diptera) walau IP DHCP host berubah.
-3. **Firewall OS**: Jika port `9999` diblokir oleh firewall host, buka akses dari LAN:
+1. **Bind all interfaces (`0.0.0.0:9999`)**: Both `cargo run` and `docker compose` listen on `0.0.0.0:9999` and print `lan_urls` in the startup logs. Check the current host IP with `hostname -I` and open `http://<SERVER-LAN-IP>:9999` from another machine.
+2. **DHCP-friendly URLs & cookies**:
+   - Leave `HYMENOPTERA_PUBLIC_URL` empty (or set to `auto`): `/config.js` and Diptera handoffs automatically follow the incoming `Host` / `X-Forwarded-Host` header.
+   - For `DIPTERA_URL`, use `http://{host}:8787` (when Diptera runs on the same host) or `http://localhost:8787` (LAN clients automatically substitute the server IP they opened).
+   - Set `COOKIE_SECURE=auto` (or `false`): session cookies work over plain `http://<LAN-IP>:9999` and automatically enable the `Secure` flag behind an HTTPS reverse proxy.
+   - In Docker (`docker-compose.yml`), `host.docker.internal` is mapped to `host-gateway` so containers can reach host-local services (Ollama, Neuropetra, Diptera) even when the host's DHCP IP changes.
+3. **OS Firewall**: If port `9999` is blocked by the host firewall, allow LAN access:
    - UFW (Ubuntu/Debian): `sudo ufw allow 9999/tcp`
    - firewalld (RHEL/Fedora): `sudo firewall-cmd --add-port=9999/tcp --permanent && sudo firewall-cmd --reload`
-4. **Opsional mDNS (`.local`)**: Jika `avahi-daemon` aktif di server Linux, klien LAN cukup membuka `http://<hostname>.local:9999` agar tidak perlu melacak perubahan IP DHCP.
+4. **Optional mDNS (`.local`)**: If `avahi-daemon` is enabled on a Linux server, LAN clients can open `http://<hostname>.local:9999` instead of tracking DHCP IP changes.

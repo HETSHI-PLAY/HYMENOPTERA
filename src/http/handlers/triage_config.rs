@@ -5,8 +5,7 @@ use laravel::http::{Request, Response};
 use serde_json::json;
 
 use crate::http::handlers::{
-    app_error_response, hostname_from_host_header, json_ok, parse_json_value,
-    request_proto_and_host,
+    app_error_response, hostname_from_host_header, json_ok, parse_json_value, request_proto_and_host,
 };
 use crate::services::triage::TriageEngine;
 
@@ -55,8 +54,8 @@ pub async fn test_diptera(engine: Inject<Arc<TriageEngine>>, request: Request) -
     };
     let url = body.get("url").and_then(|v| v.as_str());
     let ws = body.get("defaultWorkspace").and_then(|v| v.as_str());
-    let req_host = request_proto_and_host(&request)
-        .and_then(|(_, h)| hostname_from_host_header(&h).map(ToOwned::to_owned));
+    let req_host =
+        request_proto_and_host(&request).and_then(|(_, h)| hostname_from_host_header(&h).map(ToOwned::to_owned));
     match engine.test_diptera(url, ws, req_host.as_deref()).await {
         Ok(res) => json_ok(res),
         Err(err) => app_error_response(err),

@@ -10,14 +10,14 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use crate::services::exclusions::{
-    VALID_EXCLUSION_MODES, VALID_EXCLUSION_TARGETS, derive_exclusion_rules_from_alerts,
-    exclusion_dedup_key, extract_filename_candidates, extract_http_status, extract_path_candidates,
-    extract_referer, extract_src_ip, extract_user_agent, is_overly_broad_path_pattern, json_str,
-    normalize_path, normalize_tenant_scope, sanitize_exclusion_rule_value,
+    VALID_EXCLUSION_MODES, VALID_EXCLUSION_TARGETS, derive_exclusion_rules_from_alerts, exclusion_dedup_key,
+    extract_filename_candidates, extract_http_status, extract_path_candidates, extract_referer, extract_src_ip,
+    extract_user_agent, is_overly_broad_path_pattern, json_str, normalize_path, normalize_tenant_scope,
+    sanitize_exclusion_rule_value,
 };
 use crate::services::triage::models::{
-    AiTriageItem, AlertWrapper, AppError, CandidateBucket, DEFAULT_SYSTEM_PROMPT, ExclusionRule,
-    IpIntelSummary, OllamaConfig, VALID_VERDICTS, now_ms,
+    AiTriageItem, AlertWrapper, AppError, CandidateBucket, DEFAULT_SYSTEM_PROMPT, ExclusionRule, IpIntelSummary,
+    OllamaConfig, VALID_VERDICTS, now_ms,
 };
 use crate::services::wazuh_client::request_json;
 
@@ -143,10 +143,7 @@ pub fn extract_triage_results_list(raw_text: &str) -> Option<Vec<AiTriageItem>> 
     }
     if let Some(parsed) = parse_json_from_ai_text(&s) {
         if let Value::Array(arr) = parsed {
-            let items: Vec<AiTriageItem> = arr
-                .into_iter()
-                .filter_map(|v| serde_json::from_value(v).ok())
-                .collect();
+            let items: Vec<AiTriageItem> = arr.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
             if !items.is_empty() || s.trim() == "[]" {
                 return Some(items);
             }
@@ -205,11 +202,7 @@ pub fn extract_triage_results_list(raw_text: &str) -> Option<Vec<AiTriageItem>> 
             }
         }
     }
-    if salvaged.is_empty() {
-        None
-    } else {
-        Some(salvaged)
-    }
+    if salvaged.is_empty() { None } else { Some(salvaged) }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -299,9 +292,7 @@ pub struct OllamaClient {
 
 impl OllamaClient {
     pub fn new() -> Self {
-        Self {
-            lock: Mutex::new(()),
-        }
+        Self { lock: Mutex::new(()) }
     }
 
     pub async fn test_connection(&self, o: &OllamaConfig) -> Result<TestOllamaResult, AppError> {
@@ -338,10 +329,7 @@ impl OllamaClient {
             .unwrap_or_default();
 
         let target = o.model.trim();
-        let model_available = !target.is_empty()
-            && models
-                .iter()
-                .any(|m| m == target || m.starts_with(target));
+        let model_available = !target.is_empty() && models.iter().any(|m| m == target || m.starts_with(target));
 
         Ok(TestOllamaResult {
             ok: true,
@@ -406,9 +394,7 @@ impl OllamaClient {
                 .get("embeddings")
                 .and_then(Value::as_array)
                 .or_else(|| doc.get("embedding").and_then(Value::as_array))
-                .ok_or_else(|| {
-                    "Field embeddings tidak ditemukan di respons /api/embed".to_owned()
-                })?;
+                .ok_or_else(|| "Field embeddings tidak ditemukan di respons /api/embed".to_owned())?;
 
             let mut out = Vec::with_capacity(chunk.len());
             if arr.first().is_some_and(Value::is_array) {
@@ -416,11 +402,7 @@ impl OllamaClient {
                     out.push(parse_vec(item).unwrap_or_default());
                 }
             } else if chunk.len() == 1 {
-                out.push(
-                    arr.iter()
-                        .filter_map(|x| x.as_f64().map(|f| f as f32))
-                        .collect(),
-                );
+                out.push(arr.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect());
             }
 
             if out.len() != chunk.len() {
@@ -556,8 +538,7 @@ impl OllamaClient {
                         obj.insert("unique_values".into(), json!(c.unique_values));
                     }
                     if !c.dpkg_same_hour.is_empty() {
-                        let dpkg_cap: Vec<String> =
-                            c.dpkg_same_hour.iter().take(15).cloned().collect();
+                        let dpkg_cap: Vec<String> = c.dpkg_same_hour.iter().take(15).cloned().collect();
                         obj.insert("dpkg_jam_yang_sama".into(), json!(dpkg_cap));
                     }
                     if c.ip_also_in_lane4 {
@@ -601,10 +582,8 @@ impl OllamaClient {
             );
         }
         if !existing_group_keys.is_empty() {
-            let keys_json = serde_json::to_string(
-                &existing_group_keys.iter().take(20).cloned().collect::<Vec<_>>(),
-            )
-            .unwrap_or_else(|_| "[]".into());
+            let keys_json = serde_json::to_string(&existing_group_keys.iter().take(20).cloned().collect::<Vec<_>>())
+                .unwrap_or_else(|_| "[]".into());
             prompt_lines.push(format!(
                 "Grup aktif yang sudah ada pada tenant ini (gunakan group_key yang sama jika insiden berlanjut): {keys_json}"
             ));
@@ -790,14 +769,7 @@ impl OllamaClient {
                         .collect();
                     if !missing.is_empty() && missing.len() < candidates.len() {
                         let recovered = self
-                            .run_micro_batch(
-                                o,
-                                tenant,
-                                &missing,
-                                existing_group_keys,
-                                chunk_errors,
-                                next_opts,
-                            )
+                            .run_micro_batch(o, tenant, &missing, existing_group_keys, chunk_errors, next_opts)
                             .await;
                         for (k, v) in recovered.results {
                             by_cid.insert(k, v);
@@ -867,35 +839,18 @@ impl OllamaClient {
                         };
                     }
 
-                    if candidates.len() > 1
-                        && depth < 2
-                        && (err.is_ai_format_error || err.is_transient())
-                    {
+                    if candidates.len() > 1 && depth < 2 && (err.is_ai_format_error || err.is_transient()) {
                         let mid = candidates.len().div_ceil(2);
                         let (left_cands, right_cands) = candidates.split_at(mid);
                         let mut left = self
-                            .run_micro_batch(
-                                o,
-                                tenant,
-                                left_cands,
-                                existing_group_keys,
-                                chunk_errors,
-                                next_opts,
-                            )
+                            .run_micro_batch(o, tenant, left_cands, existing_group_keys, chunk_errors, next_opts)
                             .await;
                         if let Some(ref vm_err) = left.vm_tripped {
                             record_err(right_cands, vm_err, chunk_errors);
                             return left;
                         }
                         let right = self
-                            .run_micro_batch(
-                                o,
-                                tenant,
-                                right_cands,
-                                existing_group_keys,
-                                chunk_errors,
-                                next_opts,
-                            )
+                            .run_micro_batch(o, tenant, right_cands, existing_group_keys, chunk_errors, next_opts)
                             .await;
                         for (k, v) in right.results {
                             left.results.insert(k, v);
@@ -959,11 +914,7 @@ impl OllamaClient {
             }
             let ua: String = extract_user_agent(raw).chars().take(100).collect();
             let referer: String = extract_referer(raw).chars().take(120).collect();
-            let full_log: String = json_str(raw, &["full_log"])
-                .unwrap_or("")
-                .chars()
-                .take(220)
-                .collect();
+            let full_log: String = json_str(raw, &["full_log"]).unwrap_or("").chars().take(220).collect();
             let log_head: String = full_log.chars().take(60).collect();
 
             let fp = format!(
@@ -1021,10 +972,7 @@ impl OllamaClient {
         let sys_prompt = sys_prompt_lines.join("\n");
 
         let mut user_prompt_lines = vec![
-            format!(
-                "Tenant target: {}",
-                if tenant.is_empty() { "global" } else { tenant }
-            ),
+            format!("Tenant target: {}", if tenant.is_empty() { "global" } else { tenant }),
             format!(
                 "Judul insiden: {}",
                 if fallback_title.is_empty() {
@@ -1037,14 +985,10 @@ impl OllamaClient {
         ];
         if !sample_intel_list.is_empty() {
             user_prompt_lines.push("Reputasi IP sumber (IP Intel lokal):".to_owned());
-            user_prompt_lines.push(
-                serde_json::to_string(&sample_intel_list).unwrap_or_else(|_| "[]".into()),
-            );
+            user_prompt_lines.push(serde_json::to_string(&sample_intel_list).unwrap_or_else(|_| "[]".into()));
         }
         user_prompt_lines.push("Sampel alert unik:".to_owned());
-        user_prompt_lines.push(
-            serde_json::to_string(&compact_samples).unwrap_or_else(|_| "[]".into()),
-        );
+        user_prompt_lines.push(serde_json::to_string(&compact_samples).unwrap_or_else(|_| "[]".into()));
         let user_prompt = user_prompt_lines.join("\n");
 
         let keep_alive = if o.keep_alive.trim().is_empty() {
@@ -1162,10 +1106,7 @@ impl OllamaClient {
         }
 
         let mut final_rules = if cleaned.is_empty() {
-            let raw_values: Vec<Value> = alerts
-                .iter()
-                .map(|a| a.raw_wazuh_alert.clone())
-                .collect();
+            let raw_values: Vec<Value> = alerts.iter().map(|a| a.raw_wazuh_alert.clone()).collect();
             derive_exclusion_rules_from_alerts(&raw_values, fallback_title, tenant)
         } else {
             cleaned

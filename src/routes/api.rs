@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::handlers::{
-    auth, triage_batch24h, triage_config, triage_evaluations, triage_exclusions, triage_fragments,
-    triage_groups, triage_history, triage_worker, users,
+    auth, triage_batch24h, triage_config, triage_evaluations, triage_exclusions, triage_fragments, triage_groups,
+    triage_history, triage_worker, users,
 };
 use crate::http::middleware::{require_admin, require_admin_if_auth_enabled, require_auth};
 

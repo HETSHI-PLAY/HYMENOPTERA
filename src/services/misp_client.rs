@@ -83,8 +83,7 @@ impl MispClient {
         if base_url.is_empty() {
             return Err(AppError::bad_request("URL server MISP wajib diisi."));
         }
-        let parsed = Url::parse(base_url)
-            .map_err(|_| AppError::bad_request("URL server MISP tidak valid."))?;
+        let parsed = Url::parse(base_url).map_err(|_| AppError::bad_request("URL server MISP tidak valid."))?;
         if parsed.scheme() != "http" && parsed.scheme() != "https" {
             return Err(AppError::bad_request("URL server MISP harus http atau https."));
         }
@@ -102,9 +101,7 @@ impl MispClient {
             .header("Accept", "application/json")
             .send()
             .await
-            .map_err(|err| {
-                AppError::with_status(502, format!("Gagal terhubung ke MISP: {err}"))
-            })?;
+            .map_err(|err| AppError::with_status(502, format!("Gagal terhubung ke MISP: {err}")))?;
 
         let status = resp.status().as_u16();
         let text = resp.text().await.unwrap_or_default();
@@ -117,7 +114,10 @@ impl MispClient {
         if status >= 400 {
             return Err(AppError::with_status(
                 502,
-                format!("MISP merespons HTTP {status}: {}", text.chars().take(180).collect::<String>()),
+                format!(
+                    "MISP merespons HTTP {status}: {}",
+                    text.chars().take(180).collect::<String>()
+                ),
             ));
         }
 
@@ -140,11 +140,7 @@ impl MispClient {
         })
     }
 
-    pub async fn lookup_iocs(
-        &self,
-        cfg: &PreScoringConfig,
-        iocs: &[String],
-    ) -> HashMap<String, MispIocHit> {
+    pub async fn lookup_iocs(&self, cfg: &PreScoringConfig, iocs: &[String]) -> HashMap<String, MispIocHit> {
         let mut out = HashMap::new();
         if !cfg.misp_enabled {
             return out;
@@ -306,13 +302,8 @@ fn is_valid_domain_ioc(host: &str) -> bool {
     if h.parse::<IpAddr>().is_ok() {
         return false;
     }
-    h.split('.').all(|lbl| {
-        !lbl.is_empty()
-            && lbl.len() <= 63
-            && lbl
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    })
+    h.split('.')
+        .all(|lbl| !lbl.is_empty() && lbl.len() <= 63 && lbl.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
 pub fn extract_iocs_from_alert(raw: &Value) -> Vec<String> {
@@ -362,11 +353,7 @@ pub fn extract_iocs_from_alert(raw: &Value) -> Vec<String> {
         }
     }
 
-    for path in [
-        &["data", "url"][..],
-        &["data", "uri"][..],
-        &["data", "http", "url"][..],
-    ] {
+    for path in [&["data", "url"][..], &["data", "uri"][..], &["data", "http", "url"][..]] {
         if let Some(raw_url) = json_str(raw, path)
             && (raw_url.starts_with("http://") || raw_url.starts_with("https://"))
             && let Ok(parsed) = Url::parse(raw_url)

@@ -128,11 +128,8 @@ pub fn parse_json_or_csv_list(raw: &str) -> Vec<String> {
 }
 
 pub fn has_postgres_config(env: &Env) -> bool {
-    env.get::<String>("DATABASE_URL")
-        .is_some_and(|s| !s.trim().is_empty())
-        || env
-            .get::<String>("PGHOST")
-            .is_some_and(|s| !s.trim().is_empty())
+    env.get::<String>("DATABASE_URL").is_some_and(|s| !s.trim().is_empty())
+        || env.get::<String>("PGHOST").is_some_and(|s| !s.trim().is_empty())
 }
 
 fn data_dir_from_env(env: &Env) -> Option<String> {

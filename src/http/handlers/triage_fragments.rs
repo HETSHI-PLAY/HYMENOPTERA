@@ -34,10 +34,7 @@ pub async fn stats_excluded(engine: Inject<Arc<TriageEngine>>) -> Response {
 
 pub async fn history_cards(engine: Inject<Arc<TriageEngine>>, request: Request) -> Response {
     let qmap = parse_query_map(&request);
-    let limit = qmap
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(200);
+    let limit = qmap.get("limit").and_then(|s| s.parse::<usize>().ok()).unwrap_or(200);
     let query = HistoryQuery {
         tenant: qmap.get("tenant").cloned().unwrap_or_default(),
         q: qmap.get("q").cloned().unwrap_or_default(),
@@ -59,10 +56,7 @@ pub async fn evaluations_models(engine: Inject<Arc<TriageEngine>>, request: Requ
     html_fragment(triage_evaluations::render_model_rows(&res.by_model))
 }
 
-pub async fn evaluations_confusion(
-    engine: Inject<Arc<TriageEngine>>,
-    request: Request,
-) -> Response {
+pub async fn evaluations_confusion(engine: Inject<Arc<TriageEngine>>, request: Request) -> Response {
     let qmap = parse_query_map(&request);
     let query = AiEvalQuery {
         model: qmap.get("model").cloned().unwrap_or_default(),

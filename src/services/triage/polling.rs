@@ -10,13 +10,13 @@ use crate::services::ollama_client::{MicroBatchOptions, OllamaClient, severity_l
 use crate::services::triage::grouping::{make_group_id, recompute_group_metadata};
 use crate::services::triage::lanes::{build_lane_auto_pass_group, utc_day_fallback};
 use crate::services::triage::models::{
-    AiTriageItem, AlertWrapper, CandidateBucket, EmbeddingDedupEntry, IpIntelSummary,
-    MAX_PRE_DROPPED_SAMPLE_ALERTS, PollWindow, PreDroppedEntry, ServerConfig, TriageBuckets,
-    TriageGroup, VALID_VERDICTS, format_ms_iso, now_iso, parse_iso_ms,
+    AiTriageItem, AlertWrapper, CandidateBucket, EmbeddingDedupEntry, IpIntelSummary, MAX_PRE_DROPPED_SAMPLE_ALERTS,
+    PollWindow, PreDroppedEntry, ServerConfig, TriageBuckets, TriageGroup, VALID_VERDICTS, format_ms_iso, now_iso,
+    parse_iso_ms,
 };
 use crate::services::triage::scoring::{
-    PreScoreRoute, build_direct_select_group, build_embedding_text, current_utc_day_key,
-    dedup_candidates_by_embedding, score_candidate,
+    PreScoreRoute, build_direct_select_group, build_embedding_text, current_utc_day_key, dedup_candidates_by_embedding,
+    score_candidate,
 };
 
 pub fn poll_range_ms(range: &str) -> Option<i64> {
@@ -100,12 +100,7 @@ pub fn build_group_from_candidate(
     let (mut verdict, unanalyzed, group_key, incident_title, mut ai_reasoning) = if let Some(item) = ai
         && ai_enabled
     {
-        let raw_verdict = item
-            .verdict
-            .as_deref()
-            .unwrap_or("")
-            .trim()
-            .to_ascii_uppercase();
+        let raw_verdict = item.verdict.as_deref().unwrap_or("").trim().to_ascii_uppercase();
         let chosen_verdict = if VALID_VERDICTS.contains(&raw_verdict.as_str()) {
             raw_verdict
         } else {
@@ -133,28 +128,19 @@ pub fn build_group_from_candidate(
         (chosen_verdict, false, key, title, reasoning)
     } else {
         let reason = if !ai_enabled {
-            "Analisis AI sedang OFF (AI OFF) — antrean menunggu analisis AI atau review manual."
-                .to_owned()
+            "Analisis AI sedang OFF (AI OFF) — antrean menunggu analisis AI atau review manual.".to_owned()
         } else if let Some(err) = err_reason {
             let short_err: String = err.trim().chars().take(180).collect();
             format!("Unanalyzed (Ollama fallback: {short_err})")
         } else {
             "Unanalyzed (Ollama fallback: Respons AI tidak valid / tidak lengkap)".to_owned()
         };
-        (
-            "NEEDS_REVIEW".to_owned(),
-            true,
-            default_key,
-            default_title,
-            reason,
-        )
+        ("NEEDS_REVIEW".to_owned(), true, default_key, default_title, reason)
     };
     if is_lane_1 {
         verdict = "TRUE_POSITIVE".to_owned();
         if unanalyzed && !ai_reasoning.contains("Jalur 1") {
-            ai_reasoning = format!(
-                "Jalur 1 (High/Critical >= Lv 12, selalu kandidat). {ai_reasoning}"
-            );
+            ai_reasoning = format!("Jalur 1 (High/Critical >= Lv 12, selalu kandidat). {ai_reasoning}");
         }
     }
 
@@ -184,10 +170,7 @@ pub fn build_group_from_candidate(
         pre_score: cand.pre_score,
         pre_score_route: cand.pre_score_route.clone(),
         score_signals: cand.score_signals.clone(),
-        rules_version: cand
-            .pre_score
-            .and(rules_version)
-            .map(ToOwned::to_owned),
+        rules_version: cand.pre_score.and(rules_version).map(ToOwned::to_owned),
         lane: cand.lane.clone(),
         lane_group_key: cand.lane_group_key.clone(),
         rule_counts: cand.rule_counts.clone(),
@@ -271,12 +254,7 @@ fn estimate_candidate_prompt_chars(c: &CandidateBucket) -> usize {
     total + c.ip_intel.len() * 180
 }
 
-fn pack_chunk_by_budget(
-    cands: &[CandidateBucket],
-    cursor: usize,
-    max_count: usize,
-    max_chars: usize,
-) -> usize {
+fn pack_chunk_by_budget(cands: &[CandidateBucket], cursor: usize, max_count: usize, max_chars: usize) -> usize {
     if cursor >= cands.len() {
         return cursor;
     }
@@ -307,10 +285,7 @@ pub struct TenantAiRunInput<'a> {
     pub cancel: Option<CancelSignal>,
 }
 
-pub async fn run_ai_on_tenant_buckets<F, Fut>(
-    input: TenantAiRunInput<'_>,
-    mut on_progress: F,
-) -> AiBatchRunOutput
+pub async fn run_ai_on_tenant_buckets<F, Fut>(input: TenantAiRunInput<'_>, mut on_progress: F) -> AiBatchRunOutput
 where
     F: FnMut(AiChunkProgress) -> Fut,
     Fut: std::future::Future<Output = ()>,
@@ -348,14 +323,7 @@ where
         };
     }
 
-    let (
-        init_ai_enabled,
-        init_batch_size,
-        init_ip_intel_cfg,
-        init_pre_cfg,
-        init_lane_cfg,
-        init_ollama_cfg,
-    ) = {
+    let (init_ai_enabled, init_batch_size, init_ip_intel_cfg, init_pre_cfg, init_lane_cfg, init_ollama_cfg) = {
         let cfg = config_lock.read().await;
         (
             force_ai || cfg.ai_enabled,
@@ -458,11 +426,7 @@ where
                         .iter()
                         .filter_map(|ip| intel_map.get(ip).cloned())
                         .collect();
-                    attached.sort_by(|a, b| {
-                        b.composite_score
-                            .cmp(&a.composite_score)
-                            .then_with(|| a.ip.cmp(&b.ip))
-                    });
+                    attached.sort_by(|a, b| b.composite_score.cmp(&a.composite_score).then_with(|| a.ip.cmp(&b.ip)));
                     c.ip_intel = attached;
                 }
                 c
@@ -501,9 +465,10 @@ where
                     auto_triggers.push(cand.misp_details.join(", "));
                 }
                 if init_lane_cfg.neuropetra_auto_pass
-                    && let Some(intel) = cand.ip_intel.iter().max_by_key(|i| {
-                        (i.has_critical_outcome, i.composite_score, i.abuse_score.unwrap_or(0))
-                    })
+                    && let Some(intel) = cand
+                        .ip_intel
+                        .iter()
+                        .max_by_key(|i| (i.has_critical_outcome, i.composite_score, i.abuse_score.unwrap_or(0)))
                 {
                     let v_low = intel.verdict.trim().to_ascii_lowercase();
                     let high_risk = intel.has_critical_outcome
@@ -555,29 +520,18 @@ where
                 match dec.route {
                     PreScoreRoute::DirectSelect => {
                         pre_direct_count += cand.alerts.len();
-                        out_groups.push(build_direct_select_group(
-                            &cand,
-                            &dec,
-                            &init_pre_cfg.rules_version,
-                        ));
+                        out_groups.push(build_direct_select_group(&cand, &dec, &init_pre_cfg.rules_version));
                     }
                     PreScoreRoute::DropLowScore => {
                         pre_dropped_count += cand.alerts.len();
                         for al in &cand.alerts {
                             dropped_alert_ids.push(al.alert_id.clone());
                         }
-                        let sample_agent = cand
-                            .agents
-                            .first()
-                            .map(|a| a.name.clone())
-                            .unwrap_or_default();
+                        let sample_agent = cand.agents.first().map(|a| a.name.clone()).unwrap_or_default();
                         let sample_ip = cand.source_ips.first().cloned().unwrap_or_default();
                         let rid = cand.rule_id.trim().to_owned();
                         let t_low = cand.tenant.trim().to_ascii_lowercase();
-                        let sample_skip = cand
-                            .alerts
-                            .len()
-                            .saturating_sub(MAX_PRE_DROPPED_SAMPLE_ALERTS);
+                        let sample_skip = cand.alerts.len().saturating_sub(MAX_PRE_DROPPED_SAMPLE_ALERTS);
                         let sample_alerts = cand.alerts[sample_skip..].to_vec();
                         let sample_count = sample_alerts.len();
                         pre_dropped_entries.push(PreDroppedEntry {
@@ -621,11 +575,7 @@ where
                 .then_with(|| a.candidate_id.cmp(&b.candidate_id))
         });
 
-        if init_pre_cfg.embedding_dedup_enabled
-            && cands.len() > 1
-            && init_ai_enabled
-            && !embed_circuit_open
-        {
+        if init_pre_cfg.embedding_dedup_enabled && cands.len() > 1 && init_ai_enabled && !embed_circuit_open {
             let texts: Vec<String> = cands.iter().map(build_embedding_text).collect();
             let emb_res = tokio::select! {
                 biased;
@@ -656,11 +606,8 @@ where
             };
             match emb_res {
                 Ok(vectors) => {
-                    let (deduped, saved, entries) = dedup_candidates_by_embedding(
-                        cands,
-                        &vectors,
-                        init_pre_cfg.embedding_similarity_threshold,
-                    );
+                    let (deduped, saved, entries) =
+                        dedup_candidates_by_embedding(cands, &vectors, init_pre_cfg.embedding_similarity_threshold);
                     embedding_dedup_saved += saved;
                     embedding_dedup_entries.extend(entries);
                     cands = deduped;
@@ -708,9 +655,7 @@ where
 
     let mut existing_keys_by_tenant: HashMap<String, Vec<String>> = HashMap::new();
     for g in existing_groups {
-        let entry = existing_keys_by_tenant
-            .entry(g.tenant_mapped.clone())
-            .or_default();
+        let entry = existing_keys_by_tenant.entry(g.tenant_mapped.clone()).or_default();
         if !g.group_key.is_empty() && !entry.contains(&g.group_key) {
             entry.push(g.group_key.clone());
         }
@@ -721,19 +666,10 @@ where
     let mut analyzed_count = 0usize;
 
     if !init_ai_enabled {
-        let rules_ver_opt = init_pre_cfg
-            .enabled
-            .then_some(init_pre_cfg.rules_version.as_str());
+        let rules_ver_opt = init_pre_cfg.enabled.then_some(init_pre_cfg.rules_version.as_str());
         for (_tenant, cands) in tenant_work {
             for cand in &cands {
-                out_groups.push(build_group_from_candidate(
-                    cand,
-                    None,
-                    false,
-                    None,
-                    None,
-                    rules_ver_opt,
-                ));
+                out_groups.push(build_group_from_candidate(cand, None, false, None, None, rules_ver_opt));
             }
         }
         return AiBatchRunOutput {
@@ -761,9 +697,7 @@ where
     let mut cancelled = false;
     let mut ollama_circuit_err: Option<String> = None;
     let mut consecutive_fail_batches: usize = 0;
-    let rules_ver_opt = init_pre_cfg
-        .enabled
-        .then_some(init_pre_cfg.rules_version.as_str());
+    let rules_ver_opt = init_pre_cfg.enabled.then_some(init_pre_cfg.rules_version.as_str());
 
     'tenants: for t_idx in 0..tenant_work.len() {
         if cancel_opt.as_ref().is_some_and(CancelSignal::is_cancelled) {
@@ -771,10 +705,7 @@ where
             break;
         }
         let (ref tenant, ref cands) = tenant_work[t_idx];
-        let mut existing_keys = existing_keys_by_tenant
-            .get(tenant)
-            .cloned()
-            .unwrap_or_default();
+        let mut existing_keys = existing_keys_by_tenant.get(tenant).cloned().unwrap_or_default();
 
         let mut cursor = 0usize;
         while cursor < cands.len() {
@@ -807,8 +738,10 @@ where
             }
 
             let chunk_size = live_ollama_cfg.micro_batch_size.clamp(1, 30);
-            let max_batch_chars =
-                ((live_ollama_cfg.num_ctx as usize).saturating_sub(2048).clamp(2048, 24_576)) * 2;
+            let max_batch_chars = ((live_ollama_cfg.num_ctx as usize)
+                .saturating_sub(2048)
+                .clamp(2048, 24_576))
+                * 2;
             let end = pack_chunk_by_budget(cands, cursor, chunk_size, max_batch_chars);
             let chunk = &cands[cursor..end];
             cursor = end;
@@ -822,14 +755,7 @@ where
 
             if !live_ai_enabled {
                 for cand in chunk {
-                    out_groups.push(build_group_from_candidate(
-                        cand,
-                        None,
-                        false,
-                        None,
-                        None,
-                        rules_ver_opt,
-                    ));
+                    out_groups.push(build_group_from_candidate(cand, None, false, None, None, rules_ver_opt));
                 }
                 processed_chunks += 1;
                 on_progress(AiChunkProgress {
@@ -934,9 +860,7 @@ where
                     let first_err = chunk
                         .first()
                         .and_then(|c| chunk_errors.get(&c.candidate_id).cloned())
-                        .unwrap_or_else(|| {
-                            "Ollama gagal menganalisis beberapa batch beruntun".to_owned()
-                        });
+                        .unwrap_or_else(|| "Ollama gagal menganalisis beberapa batch beruntun".to_owned());
                     ollama_circuit_err = Some(first_err);
                 }
             } else {
@@ -984,11 +908,7 @@ where
     }
 }
 
-pub fn resolve_poll_window(
-    watermark: Option<&str>,
-    now_ms_val: i64,
-    poll_interval_min: u64,
-) -> (PollWindow, bool) {
+pub fn resolve_poll_window(watermark: Option<&str>, now_ms_val: i64, poll_interval_min: u64) -> (PollWindow, bool) {
     let until_iso = Some(format_ms_iso(now_ms_val));
     if let Some(wm) = watermark
         && let Some(wm_ms) = parse_iso_ms(wm)

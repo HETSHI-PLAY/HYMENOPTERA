@@ -15,9 +15,7 @@ fn public_file_path(rel: &str) -> PathBuf {
     if local.exists() {
         return local;
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("public")
-        .join(rel)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("public").join(rel)
 }
 
 fn text_response(status: StatusCode, content_type: &'static str, body: Vec<u8>) -> Response {
@@ -25,14 +23,8 @@ fn text_response(status: StatusCode, content_type: &'static str, body: Vec<u8>) 
     let headers = resp.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(
         header::HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
@@ -40,11 +32,7 @@ fn text_response(status: StatusCode, content_type: &'static str, body: Vec<u8>) 
     resp
 }
 
-async fn serve_public_file(
-    rel: &str,
-    content_type: &'static str,
-    request: &Request,
-) -> Response {
+async fn serve_public_file(rel: &str, content_type: &'static str, request: &Request) -> Response {
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return method_not_allowed();
     }
@@ -83,12 +71,7 @@ pub async fn app_js(request: Request) -> Response {
 }
 
 pub async fn triage_ui_js(request: Request) -> Response {
-    serve_public_file(
-        "js/triage-ui.js",
-        "application/javascript; charset=utf-8",
-        &request,
-    )
-    .await
+    serve_public_file("js/triage-ui.js", "application/javascript; charset=utf-8", &request).await
 }
 
 pub async fn favicon(request: Request) -> Response {
@@ -114,10 +97,7 @@ pub async fn config_js(
     let include_private_cfg = if !auth.auth_enabled {
         true
     } else {
-        matches!(
-            auth.authenticate_headers(request.headers()).await,
-            Ok(Some(_))
-        )
+        matches!(auth.authenticate_headers(request.headers()).await, Ok(Some(_)))
     };
 
     let mut obj = Map::new();
@@ -138,20 +118,12 @@ pub async fn config_js(
             obj.insert("publicUrl".into(), Value::String(public_url.to_owned()));
         }
     } else if let Some((proto, host)) = request_proto_and_host(&request) {
-        obj.insert(
-            "publicUrl".into(),
-            Value::String(format!("{proto}://{host}")),
-        );
+        obj.insert("publicUrl".into(), Value::String(format!("{proto}://{host}")));
     }
 
     if include_private_cfg {
         let cfg = engine.get_client_config().await;
-        let default_ws = if cfg
-            .diptera
-            .default_workspace
-            .trim()
-            .eq_ignore_ascii_case("soc")
-        {
+        let default_ws = if cfg.diptera.default_workspace.trim().eq_ignore_ascii_case("soc") {
             "soc"
         } else {
             "asoc"
@@ -165,14 +137,8 @@ pub async fn config_js(
     }
 
     let payload = Value::Object(obj);
-    let js = format!(
-        "window.HYMENOPTERA_CONFIG = {payload};\nwindow.DIPTERA_CONFIG = window.HYMENOPTERA_CONFIG;\n"
-    );
-    text_response(
-        StatusCode::OK,
-        "application/javascript; charset=utf-8",
-        js.into_bytes(),
-    )
+    let js = format!("window.HYMENOPTERA_CONFIG = {payload};\nwindow.DIPTERA_CONFIG = window.HYMENOPTERA_CONFIG;\n");
+    text_response(StatusCode::OK, "application/javascript; charset=utf-8", js.into_bytes())
 }
 
 pub fn method_not_allowed() -> Response {

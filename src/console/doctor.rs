@@ -83,9 +83,7 @@ pub async fn doctor(
                 "Diagnostik selesai: {err_count} error, {warn_count} peringatan."
             ));
         } else if warn_count > 0 {
-            console.warn(format!(
-                "Diagnostik selesai: 0 error, {warn_count} peringatan."
-            ));
+            console.warn(format!("Diagnostik selesai: 0 error, {warn_count} peringatan."));
         } else {
             console.success("Diagnostik selesai: semua komponen siap.");
         }
@@ -124,8 +122,7 @@ fn check_env_and_app_key(env_file: &Path, lines: Option<&[String]>) -> DoctorChe
         DoctorCheck {
             component: ".env & APP_KEY",
             status: "WARN",
-            detail: "APP_KEY belum 32-byte base64 (fallback ke .hymenoptera_config.key di DATA_DIR)"
-                .to_owned(),
+            detail: "APP_KEY belum 32-byte base64 (fallback ke .hymenoptera_config.key di DATA_DIR)".to_owned(),
         }
     } else if perm_warn {
         DoctorCheck {
@@ -176,8 +173,7 @@ fn check_auth_credentials(prov: &HymenopteraConfig, lines: Option<&[String]>) ->
         return DoctorCheck {
             component: "Auth & Kredensial",
             status: "ERROR",
-            detail: "ADMIN_PASSWORD_HASH tidak valid (harus format scrypt$<32-hex>$<128-hex>)"
-                .to_owned(),
+            detail: "ADMIN_PASSWORD_HASH tidak valid (harus format scrypt$<32-hex>$<128-hex>)".to_owned(),
         };
     }
 
@@ -194,8 +190,7 @@ fn check_auth_credentials(prov: &HymenopteraConfig, lines: Option<&[String]>) ->
         return DoctorCheck {
             component: "Auth & Kredensial",
             status: "WARN",
-            detail: "ADMIN_PASSWORD_HASH kosong (default admin password akan aktif saat DB kosong)"
-                .to_owned(),
+            detail: "ADMIN_PASSWORD_HASH kosong (default admin password akan aktif saat DB kosong)".to_owned(),
         };
     }
 
@@ -295,11 +290,7 @@ fn summarize_integrations(cfg: &ClientServerConfig) -> DoctorCheck {
 
     DoctorCheck {
         component: "Integrasi Triage",
-        status: if wazuh_ready && ollama_ready {
-            "OK"
-        } else {
-            "WARN"
-        },
+        status: if wazuh_ready && ollama_ready { "OK" } else { "WARN" },
         detail: format!(
             "Wazuh={} · Ollama={} ({}) · Jalur={} · PreScore={} · MISP={} · IPIntel={}",
             if wazuh_ready { "siap" } else { "belum" },
@@ -335,11 +326,7 @@ async fn run_network_probes(engine: &TriageEngine, cfg: &ClientServerConfig) -> 
         out.push(match engine.test_ollama(None).await {
             Ok(res) => DoctorCheck {
                 component: "Probe Ollama",
-                status: if res.ok && res.model_available {
-                    "OK"
-                } else {
-                    "WARN"
-                },
+                status: if res.ok && res.model_available { "OK" } else { "WARN" },
                 detail: format!(
                     "model_tersedia={} · {} model ({} ms)",
                     res.model_available,

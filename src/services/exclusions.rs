@@ -24,17 +24,14 @@ pub const VALID_EXCLUSION_MODES: &[&str] = &["wildcard", "contains", "starts_wit
 
 pub static ATTACK_SIGNATURE_RULE_IDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     HashSet::from([
-        "31103", "31104", "31105", "31106", "31107", "31109", "31110", "31166", "31167", "31168",
-        "31169",
+        "31103", "31104", "31105", "31106", "31107", "31109", "31110", "31166", "31167", "31168", "31169",
     ])
 });
 
-static RE_UA_LOG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"HTTP/[12](?:\.\d)?"\s+[1-5]\d\d\s+\S+\s+"[^"]*"\s+"([^"]+)""#).unwrap()
-});
-static RE_REF_LOG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"HTTP/[12](?:\.\d)?"\s+[1-5]\d\d\s+\S+\s+"([^"]+)""#).unwrap()
-});
+static RE_UA_LOG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"HTTP/[12](?:\.\d)?"\s+[1-5]\d\d\s+\S+\s+"[^"]*"\s+"([^"]+)""#).unwrap());
+static RE_REF_LOG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"HTTP/[12](?:\.\d)?"\s+[1-5]\d\d\s+\S+\s+"([^"]+)""#).unwrap());
 static RE_HTTP_PATH: LazyLock<Regex> = LazyLock::new(|| {
     RegexBuilder::new(r#"(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+([^\s"']+)"#)
         .case_insensitive(true)
@@ -108,17 +105,14 @@ static RE_REF_HOST: LazyLock<Regex> = LazyLock::new(|| {
         .build()
         .unwrap()
 });
-static RE_PARAM_NORM: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"/:(?:id|uuid|hex)\b").unwrap());
+static RE_PARAM_NORM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/:(?:id|uuid|hex)\b").unwrap());
 static RE_DIGITS_4PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4,}").unwrap());
 static RE_ISO_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s+")
-        .unwrap()
+    Regex::new(r"^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\s+").unwrap()
 });
 static RE_SYSLOG_PREFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\S+\s+").unwrap());
-static RE_IPV4: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap());
+static RE_IPV4: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap());
 static RE_WHITESPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -224,10 +218,7 @@ pub fn extract_path_candidates(raw: &Value) -> Vec<String> {
     push(json_scalar_string(raw, &["data", "uri"]));
     push(json_scalar_string(raw, &["data", "http", "url"]));
     push(json_scalar_string(raw, &["data", "http", "path"]));
-    push(json_scalar_string(
-        raw,
-        &["data", "win", "eventdata", "targetFilename"],
-    ));
+    push(json_scalar_string(raw, &["data", "win", "eventdata", "targetFilename"]));
 
     let full_log = json_str(raw, &["full_log"]).unwrap_or_default();
     if let Some(cap) = RE_HTTP_PATH.captures(full_log)
@@ -316,10 +307,7 @@ pub fn extract_filename_candidates(raw: &Value) -> Vec<String> {
     };
 
     push(json_scalar_string(raw, &["syscheck", "path"]));
-    push(json_scalar_string(
-        raw,
-        &["data", "win", "eventdata", "targetFilename"],
-    ));
+    push(json_scalar_string(raw, &["data", "win", "eventdata", "targetFilename"]));
     push(json_scalar_string(raw, &["data", "file"]));
     push(json_scalar_string(raw, &["data", "filename"]));
     push(json_scalar_string(raw, &["data", "path"]));
@@ -438,11 +426,7 @@ pub fn sanitize_exclusion_rule_value(raw: &Value, idx: usize) -> Option<Exclusio
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("ex_{idx}_{}", random_hex(3)));
 
-    let raw_source = raw
-        .get("source")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
+    let raw_source = raw.get("source").and_then(Value::as_str).unwrap_or("").trim();
     let inferred_default = id.starts_with("ex-path-") || id.starts_with("ex-log-");
     let source = if matches!(raw_source, "auto_ignore" | "default" | "manual" | "ai_suggest") {
         raw_source.to_owned()
@@ -458,21 +442,10 @@ pub fn sanitize_exclusion_rule_value(raw: &Value, idx: usize) -> Option<Exclusio
         .map(normalize_tenant_scope)
         .unwrap_or_default();
 
-    let rule_ids = normalize_string_list_value(
-        raw.get("ruleIds").or_else(|| raw.get("rule_ids")),
-        10,
-        24,
-    );
-    let http_statuses = normalize_string_list_value(
-        raw.get("httpStatuses").or_else(|| raw.get("http_statuses")),
-        10,
-        8,
-    );
-    let src_ips = normalize_string_list_value(
-        raw.get("srcIps").or_else(|| raw.get("src_ips")),
-        12,
-        64,
-    );
+    let rule_ids = normalize_string_list_value(raw.get("ruleIds").or_else(|| raw.get("rule_ids")), 10, 24);
+    let http_statuses =
+        normalize_string_list_value(raw.get("httpStatuses").or_else(|| raw.get("http_statuses")), 10, 8);
+    let src_ips = normalize_string_list_value(raw.get("srcIps").or_else(|| raw.get("src_ips")), 12, 64);
     let user_agent: String = raw
         .get("userAgent")
         .or_else(|| raw.get("user_agent"))
@@ -491,10 +464,7 @@ pub fn sanitize_exclusion_rule_value(raw: &Value, idx: usize) -> Option<Exclusio
         .take(160)
         .collect();
     let enabled = raw.get("enabled").and_then(Value::as_bool).unwrap_or(true);
-    let created_at = raw
-        .get("createdAt")
-        .and_then(Value::as_str)
-        .map(|s| s.to_owned());
+    let created_at = raw.get("createdAt").and_then(Value::as_str).map(|s| s.to_owned());
     let note: String = raw
         .get("note")
         .and_then(Value::as_str)
@@ -577,10 +547,7 @@ fn longest_common_substring(strings: &[String], min_len: usize) -> String {
     if strings.len() == 1 {
         return strings[0].clone();
     }
-    let base = strings
-        .iter()
-        .min_by_key(|s| s.chars().count())
-        .unwrap();
+    let base = strings.iter().min_by_key(|s| s.chars().count()).unwrap();
     let chars: Vec<(usize, char)> = base.char_indices().collect();
     let max_len = chars.len().min(100);
     for len in (min_len..=max_len).rev() {
@@ -679,10 +646,7 @@ fn derive_locks_for_bucket(bucket_raws: &[&Value], clean_path: &str) -> DerivedL
     for r in bucket_raws {
         let rid = json_scalar_string(r, &["rule", "id"]).unwrap_or_default();
         let rid = rid.trim().to_owned();
-        if !rid.is_empty()
-            && !ATTACK_SIGNATURE_RULE_IDS.contains(rid.as_str())
-            && !rule_ids.contains(&rid)
-        {
+        if !rid.is_empty() && !ATTACK_SIGNATURE_RULE_IDS.contains(rid.as_str()) && !rule_ids.contains(&rid) {
             rule_ids.push(rid);
         }
 
@@ -805,11 +769,7 @@ fn build_specific_path_rule(
     }
 
     if has_param {
-        let wildcard_pattern: String = RE_PARAM_NORM
-            .replace_all(np, "/*")
-            .chars()
-            .take(160)
-            .collect();
+        let wildcard_pattern: String = RE_PARAM_NORM.replace_all(np, "/*").chars().take(160).collect();
         if !is_overly_broad_path_pattern(&wildcard_pattern) {
             return ExclusionRule {
                 id: format!("ex_auto_{}", random_hex(3)),
@@ -849,11 +809,7 @@ fn build_specific_path_rule(
     }
 }
 
-pub fn derive_exclusion_rules_from_alerts(
-    alerts: &[Value],
-    fallback_title: &str,
-    tenant: &str,
-) -> Vec<ExclusionRule> {
+pub fn derive_exclusion_rules_from_alerts(alerts: &[Value], fallback_title: &str, tenant: &str) -> Vec<ExclusionRule> {
     let raws: Vec<&Value> = alerts
         .iter()
         .filter_map(|a| {
@@ -865,9 +821,7 @@ pub fn derive_exclusion_rules_from_alerts(
         return Vec::new();
     }
 
-    let first_desc = json_str(raws[0], &["rule", "description"])
-        .unwrap_or("")
-        .trim();
+    let first_desc = json_str(raws[0], &["rule", "description"]).unwrap_or("").trim();
     let title_part = if !fallback_title.trim().is_empty() {
         fallback_title.trim()
     } else if !first_desc.is_empty() {
@@ -875,10 +829,7 @@ pub fn derive_exclusion_rules_from_alerts(
     } else {
         "Abaikan analis"
     };
-    let note: String = format!("Auto-exclude: {title_part}")
-        .chars()
-        .take(120)
-        .collect();
+    let note: String = format!("Auto-exclude: {title_part}").chars().take(120).collect();
     let now_str = now_iso();
     let tenant_raw = if !tenant.trim().is_empty() {
         tenant.trim()
@@ -1012,11 +963,7 @@ pub fn derive_exclusion_rules_from_alerts(
                     id: format!("ex_auto_{}", random_hex(3)),
                     tenant: tenant_slug.clone(),
                     target: "filename".into(),
-                    mode: if use_wild {
-                        "wildcard".into()
-                    } else {
-                        "contains".into()
-                    },
+                    mode: if use_wild { "wildcard".into() } else { "contains".into() },
                     pattern: pat.chars().take(140).collect(),
                     rule_ids: all_locks.rule_ids.clone(),
                     http_statuses: Vec::new(),
@@ -1145,15 +1092,8 @@ pub fn compile_wildcard_regex(pattern: &str, target: &str) -> Result<Regex, rege
             other => escaped.push(other),
         }
     }
-    let anchored = matches!(
-        target,
-        "path" | "filename" | "rule_id" | "src_ip" | "agent_name"
-    );
-    let expr = if anchored {
-        format!("^{escaped}$")
-    } else {
-        escaped
-    };
+    let anchored = matches!(target, "path" | "filename" | "rule_id" | "src_ip" | "agent_name");
+    let expr = if anchored { format!("^{escaped}$") } else { escaped };
     RegexBuilder::new(&expr)
         .case_insensitive(true)
         .size_limit(256 * 1024)
@@ -1200,10 +1140,7 @@ pub fn matches_rule(candidates: &[String], rule: &ExclusionRule) -> bool {
                 }
             }
             "wildcard" => {
-                let target_str = if rule.target == "path"
-                    && !needle.contains('?')
-                    && !needle.contains('=')
-                {
+                let target_str = if rule.target == "path" && !needle.contains('?') && !needle.contains('=') {
                     val.split('?').next().unwrap_or("").trim()
                 } else {
                     val.as_str()
@@ -1246,15 +1183,8 @@ pub fn matches_text_filter(value: &str, filter_expr: &str) -> bool {
     }
 }
 
-pub fn evaluate_exclusions(
-    raw_alert: &Value,
-    rules: &[ExclusionRule],
-    resolved_tenant: &str,
-) -> ExclusionEvaluation {
-    let active_rules: Vec<&ExclusionRule> = rules
-        .iter()
-        .filter(|r| r.enabled && !r.pattern.is_empty())
-        .collect();
+pub fn evaluate_exclusions(raw_alert: &Value, rules: &[ExclusionRule], resolved_tenant: &str) -> ExclusionEvaluation {
+    let active_rules: Vec<&ExclusionRule> = rules.iter().filter(|r| r.enabled && !r.pattern.is_empty()).collect();
     if active_rules.is_empty() {
         return ExclusionEvaluation {
             excluded: false,
@@ -1378,14 +1308,10 @@ pub fn evaluate_exclusions(
                 continue;
             }
         }
-        if !rule.user_agent.is_empty()
-            && !matches_text_filter(&extract_user_agent(raw_alert), &rule.user_agent)
-        {
+        if !rule.user_agent.is_empty() && !matches_text_filter(&extract_user_agent(raw_alert), &rule.user_agent) {
             continue;
         }
-        if !rule.referer.is_empty()
-            && !matches_text_filter(&extract_referer(raw_alert), &rule.referer)
-        {
+        if !rule.referer.is_empty() && !matches_text_filter(&extract_referer(raw_alert), &rule.referer) {
             continue;
         }
 

@@ -4,16 +4,15 @@ use regex::{Regex, RegexBuilder};
 use serde_json::Value;
 
 use crate::services::exclusions::{
-    derive_exclusion_rules_from_alerts, evaluate_exclusions, extract_alert_timestamp,
-    extract_http_status, extract_path_candidates, extract_response_bytes, extract_src_ip,
-    extract_user_agent, json_scalar_string, json_str, normalize_path, normalize_tenant_scope,
-    sanitize_exclusion_rule_value,
+    derive_exclusion_rules_from_alerts, evaluate_exclusions, extract_alert_timestamp, extract_http_status,
+    extract_path_candidates, extract_response_bytes, extract_src_ip, extract_user_agent, json_scalar_string, json_str,
+    normalize_path, normalize_tenant_scope, sanitize_exclusion_rule_value,
 };
 use crate::services::ollama_client::severity_label;
 use crate::services::triage::models::{
-    AgentRef, AlertWrapper, AppError, CandidateBucket, CandidateSample, ExcludedAlertEntry,
-    ExclusionRule, IpIntelSummary, QueueFilters, TriageBuckets, TriageGroup, UnanalyzedReason,
-    VALID_VERDICTS, VerdictCounts, now_iso, parse_iso_ms, random_hex,
+    AgentRef, AlertWrapper, AppError, CandidateBucket, CandidateSample, ExcludedAlertEntry, ExclusionRule,
+    IpIntelSummary, QueueFilters, TriageBuckets, TriageGroup, UnanalyzedReason, VALID_VERDICTS, VerdictCounts, now_iso,
+    parse_iso_ms, random_hex,
 };
 
 pub fn wildcard_to_regex(pattern: &str) -> Result<Regex, regex::Error> {
@@ -47,19 +46,12 @@ pub fn resolve_tenant(
         .unwrap_or("")
         .trim()
         .to_owned();
-    let agent_name = json_str(raw_alert, &["agent", "name"])
-        .unwrap_or("")
-        .trim()
-        .to_owned();
+    let agent_name = json_str(raw_alert, &["agent", "name"]).unwrap_or("").trim().to_owned();
 
-    let candidates: Vec<&str> = [
-        direct_tenant.as_str(),
-        group_label.as_str(),
-        agent_name.as_str(),
-    ]
-    .into_iter()
-    .filter(|s| !s.is_empty())
-    .collect();
+    let candidates: Vec<&str> = [direct_tenant.as_str(), group_label.as_str(), agent_name.as_str()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
 
     for (pattern, mapped_tenant) in tenant_mapping {
         let pat = pattern.trim();
@@ -140,9 +132,7 @@ pub fn pre_group_by_tenant(hits: &[AlertWrapper], opts: PreGroupOptions<'_>) -> 
         let id = &hit.alert_id;
         if opts.skip_seen {
             let is_seen = opts.seen_ids.as_ref().is_some_and(|s| s.contains(id));
-            let is_excl = opts
-                .excluded_ids
-                .is_some_and(|m| m.contains_key(id.as_str()));
+            let is_excl = opts.excluded_ids.is_some_and(|m| m.contains_key(id.as_str()));
             if is_seen || is_excl {
                 already_seen_count += 1;
                 continue;
@@ -247,11 +237,7 @@ pub fn pre_group_by_tenant(hits: &[AlertWrapper], opts: PreGroupOptions<'_>) -> 
             sample_keys: HashSet::new(),
         });
 
-        if let Some(arr) = raw
-            .get("rule")
-            .and_then(|r| r.get("groups"))
-            .and_then(Value::as_array)
-        {
+        if let Some(arr) = raw.get("rule").and_then(|r| r.get("groups")).and_then(Value::as_array) {
             for g in arr {
                 if let Some(s) = g.as_str().map(str::trim)
                     && !s.is_empty()
@@ -320,11 +306,7 @@ pub fn pre_group_by_tenant(hits: &[AlertWrapper], opts: PreGroupOptions<'_>) -> 
                     Some(http_status)
                 },
                 user_agent: ua,
-                full_log: json_str(raw, &["full_log"])
-                    .unwrap_or("")
-                    .chars()
-                    .take(300)
-                    .collect(),
+                full_log: json_str(raw, &["full_log"]).unwrap_or("").chars().take(300).collect(),
             });
         }
     }
@@ -338,11 +320,7 @@ pub fn pre_group_by_tenant(hits: &[AlertWrapper], opts: PreGroupOptions<'_>) -> 
 }
 
 pub fn make_group_id() -> String {
-    let date_part: String = now_iso()
-        .chars()
-        .take(10)
-        .filter(|&c| c != '-')
-        .collect();
+    let date_part: String = now_iso().chars().take(10).filter(|&c| c != '-').collect();
     format!("grp-{date_part}-{}", random_hex(3))
 }
 
@@ -359,10 +337,7 @@ pub fn recompute_group_metadata(group: &mut TriageGroup) {
     for item in &group.alerts {
         let raw = &item.raw_wazuh_alert;
         let ag_id = json_scalar_string(raw, &["agent", "id"]).unwrap_or_default();
-        let ag_name = json_str(raw, &["agent", "name"])
-            .unwrap_or("")
-            .trim()
-            .to_owned();
+        let ag_name = json_str(raw, &["agent", "name"]).unwrap_or("").trim().to_owned();
         if !ag_name.is_empty() {
             let key = format!("{ag_id}|{ag_name}");
             if agent_keys.insert(key) {
@@ -397,14 +372,12 @@ pub fn recompute_group_metadata(group: &mut TriageGroup) {
         }
     }
 
-    group.agent_name = agents
-        .iter()
-        .map(|a| a.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
+    group.agent_name = agents.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ");
     group.agents = agents;
     group.source_ips = source_ips.clone();
-    group.ip_intel.retain(|entry| source_ips.iter().any(|ip| ip == &entry.ip));
+    group
+        .ip_intel
+        .retain(|entry| source_ips.iter().any(|ip| ip == &entry.ip));
     group.rule_ids = rule_ids;
     group.max_rule_level = max_lvl;
     group.severity_label = severity_label(max_lvl).to_owned();
@@ -520,8 +493,7 @@ pub fn merge_alert_wrappers_into_group(target: &mut TriageGroup, incoming: &Tria
         target.ai_model = incoming.ai_model.clone();
     }
 
-    let mut seen_alert_ids: HashSet<String> =
-        target.alerts.iter().map(|a| a.alert_id.clone()).collect();
+    let mut seen_alert_ids: HashSet<String> = target.alerts.iter().map(|a| a.alert_id.clone()).collect();
     for item in &incoming.alerts {
         if seen_alert_ids.insert(item.alert_id.clone()) {
             target.alerts.push(item.clone());
@@ -626,10 +598,7 @@ pub fn merge_alert_wrappers_into_group(target: &mut TriageGroup, incoming: &Tria
     }
 }
 
-pub fn merge_ip_intel_lists(
-    existing: &[IpIntelSummary],
-    incoming: &[IpIntelSummary],
-) -> Vec<IpIntelSummary> {
+pub fn merge_ip_intel_lists(existing: &[IpIntelSummary], incoming: &[IpIntelSummary]) -> Vec<IpIntelSummary> {
     let mut by_ip: HashMap<String, IpIntelSummary> = HashMap::new();
     for item in existing.iter().chain(incoming.iter()) {
         let key = item.ip.trim().to_owned();
@@ -650,18 +619,11 @@ pub fn merge_ip_intel_lists(
         }
     }
     let mut list: Vec<IpIntelSummary> = by_ip.into_values().collect();
-    list.sort_by(|a, b| {
-        b.composite_score
-            .cmp(&a.composite_score)
-            .then_with(|| a.ip.cmp(&b.ip))
-    });
+    list.sort_by(|a, b| b.composite_score.cmp(&a.composite_score).then_with(|| a.ip.cmp(&b.ip)));
     list
 }
 
-pub fn append_semantic_groups_to_list(
-    target_list: &mut Vec<TriageGroup>,
-    group_payloads: Vec<TriageGroup>,
-) {
+pub fn append_semantic_groups_to_list(target_list: &mut Vec<TriageGroup>, group_payloads: Vec<TriageGroup>) {
     const OPERATIONAL_WINDOW_MS: i64 = 30 * 60 * 1000;
     for group_payload in group_payloads {
         let incoming_family = operational_incident_family(&group_payload);
@@ -1177,37 +1139,38 @@ where
     let mut removed_alerts = 0usize;
     let mut newly_excluded_entries = Vec::new();
 
-    let mut apply_rules_list = |alerts: &[AlertWrapper], candidates: Vec<ExclusionRule>| -> Result<Vec<ExclusionRule>, AppError> {
-        let mut applied = Vec::new();
-        for cand in candidates {
-            let (rule, already_existed) = upsert_rule(cand)?;
-            if already_existed {
-                if !rules_existing.iter().any(|x| x.id == rule.id) {
-                    rules_existing.push(rule.clone());
+    let mut apply_rules_list =
+        |alerts: &[AlertWrapper], candidates: Vec<ExclusionRule>| -> Result<Vec<ExclusionRule>, AppError> {
+            let mut applied = Vec::new();
+            for cand in candidates {
+                let (rule, already_existed) = upsert_rule(cand)?;
+                if already_existed {
+                    if !rules_existing.iter().any(|x| x.id == rule.id) {
+                        rules_existing.push(rule.clone());
+                    }
+                } else if !rules_added.iter().any(|x| x.id == rule.id) {
+                    rules_added.push(rule.clone());
                 }
-            } else if !rules_added.iter().any(|x| x.id == rule.id) {
-                rules_added.push(rule.clone());
+                applied.push(rule);
             }
-            applied.push(rule);
-        }
-        if let Some(first_rule) = applied.first() {
-            removed_alerts += alerts.len();
-            if is_queue {
-                let at_iso = now_iso();
-                for al in alerts {
-                    newly_excluded_entries.push((
-                        al.alert_id.clone(),
-                        ExcludedAlertEntry {
-                            rule_id: first_rule.id.clone(),
-                            rule_label: first_rule.pattern.clone(),
-                            at: Some(at_iso.clone()),
-                        },
-                    ));
+            if let Some(first_rule) = applied.first() {
+                removed_alerts += alerts.len();
+                if is_queue {
+                    let at_iso = now_iso();
+                    for al in alerts {
+                        newly_excluded_entries.push((
+                            al.alert_id.clone(),
+                            ExcludedAlertEntry {
+                                rule_id: first_rule.id.clone(),
+                                rule_label: first_rule.pattern.clone(),
+                                at: Some(at_iso.clone()),
+                            },
+                        ));
+                    }
                 }
             }
-        }
-        Ok(applied)
-    };
+            Ok(applied)
+        };
 
     let mut apply_for = |alerts: &[AlertWrapper], title: &str, tenant: &str| -> Result<Vec<ExclusionRule>, AppError> {
         if let Some(ref er) = explicit_rules {

@@ -7,9 +7,8 @@ use crate::services::exclusions::{extract_src_ip, json_scalar_string, json_str};
 use crate::services::ip_intel_client::format_ip_intel_handoff_markdown;
 use crate::services::triage::grouping::resolve_tenant;
 use crate::services::triage::models::{
-    AlertWrapper, AppError, CaseHistoryEntry, HANDOFF_TTL_MS, HandoffPayload, IpIntelSummary,
-    MAX_ALERTS_PER_CASE, MAX_HANDOFFS, ServerConfig, StoredHandoff, TriageGroup, format_ms_iso,
-    now_iso, now_ms, parse_iso_ms, random_hex,
+    AlertWrapper, AppError, CaseHistoryEntry, HANDOFF_TTL_MS, HandoffPayload, IpIntelSummary, MAX_ALERTS_PER_CASE,
+    MAX_HANDOFFS, ServerConfig, StoredHandoff, TriageGroup, format_ms_iso, now_iso, now_ms, parse_iso_ms, random_hex,
 };
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -109,10 +108,7 @@ pub fn collect_alerts_for_promote(
         }
     } else if !req.raw_alerts.is_empty() {
         for (idx, item) in req.raw_alerts.iter().enumerate() {
-            let raw = item
-                .get("raw_wazuh_alert")
-                .cloned()
-                .unwrap_or_else(|| item.clone());
+            let raw = item.get("raw_wazuh_alert").cloned().unwrap_or_else(|| item.clone());
             let aid = item
                 .get("alert_id")
                 .or_else(|| raw.get("_id"))
@@ -158,15 +154,11 @@ pub fn collect_alerts_for_promote(
             }
         }
     } else {
-        return Err(AppError::bad_request(
-            "groupId atau rawAlerts wajib disertakan.",
-        ));
+        return Err(AppError::bad_request("groupId atau rawAlerts wajib disertakan."));
     }
 
     if collected_alerts.is_empty() {
-        return Err(AppError::bad_request(
-            "Tidak ada alert valid untuk dipromosikan.",
-        ));
+        return Err(AppError::bad_request("Tidak ada alert valid untuk dipromosikan."));
     }
 
     let explicit_tenant = req.tenant.as_deref().unwrap_or("").trim().to_ascii_lowercase();
@@ -179,10 +171,7 @@ pub fn collect_alerts_for_promote(
     let tenant = if !explicit_tenant.is_empty() {
         explicit_tenant
     } else {
-        tenants_found
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| "unassigned".into())
+        tenants_found.into_iter().next().unwrap_or_else(|| "unassigned".into())
     };
 
     let incident_title = req
@@ -247,11 +236,7 @@ pub fn build_handoff_and_history(input: HandoffBuildInput<'_>) -> (StoredHandoff
     let expires_at_ms = created_ms + HANDOFF_TTL_MS;
     let expires_at = format_ms_iso(expires_at_ms);
     let token = random_hex(24);
-    let date_compact: String = created_at
-        .chars()
-        .take(10)
-        .filter(|&c| c != '-')
-        .collect();
+    let date_compact: String = created_at.chars().take(10).filter(|&c| c != '-').collect();
 
     let chunks: Vec<Vec<Value>> = alerts
         .chunks(MAX_ALERTS_PER_CASE.max(1))
@@ -277,8 +262,7 @@ pub fn build_handoff_and_history(input: HandoffBuildInput<'_>) -> (StoredHandoff
         if !ip.is_empty() && !source_ips.iter().any(|x| x == &ip) {
             source_ips.push(ip);
         }
-        if let Some(rid) = json_scalar_string(raw, &["rule", "id"])
-            .filter(|s| !s.is_empty())
+        if let Some(rid) = json_scalar_string(raw, &["rule", "id"]).filter(|s| !s.is_empty())
             && !rule_ids.iter().any(|x| x == &rid)
         {
             rule_ids.push(rid);
@@ -312,9 +296,7 @@ pub fn build_handoff_and_history(input: HandoffBuildInput<'_>) -> (StoredHandoff
         created_by,
         workspace: ws_norm,
         tenant: tenant.to_owned(),
-        iris_case_id: iris_case_id
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty()),
+        iris_case_id: iris_case_id.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()),
         iris_ticket_number: iris_ticket_number
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty()),
@@ -328,24 +310,14 @@ pub fn build_handoff_and_history(input: HandoffBuildInput<'_>) -> (StoredHandoff
     };
 
     let _ = parse_iso_ms(&created_at);
-    (
-        StoredHandoff {
-            payload,
-            expires_at_ms,
-        },
-        history_entry,
-    )
+    (StoredHandoff { payload, expires_at_ms }, history_entry)
 }
 
 pub fn prune_handoffs(map: &mut HashMap<String, StoredHandoff>) {
     let now_val = now_ms();
     map.retain(|_, v| v.expires_at_ms > now_val);
     while map.len() > MAX_HANDOFFS {
-        if let Some(oldest_key) = map
-            .iter()
-            .min_by_key(|(_, v)| v.expires_at_ms)
-            .map(|(k, _)| k.clone())
-        {
+        if let Some(oldest_key) = map.iter().min_by_key(|(_, v)| v.expires_at_ms).map(|(k, _)| k.clone()) {
             map.remove(&oldest_key);
         } else {
             break;

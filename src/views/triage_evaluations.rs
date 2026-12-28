@@ -1,8 +1,6 @@
 use std::fmt::Write as _;
 
-use crate::services::triage::models::{
-    AiEvalConfusion, AiEvalModelRow, AiEvalPendingGroup, AiEvaluationEntry,
-};
+use crate::services::triage::models::{AiEvalConfusion, AiEvalModelRow, AiEvalPendingGroup, AiEvaluationEntry};
 use crate::views::{esc, fmt_wib, verdict_meta};
 
 /// Render `<tr>` rows for the Ollama model performance table.
@@ -10,11 +8,7 @@ pub fn render_model_rows(rows: &[AiEvalModelRow]) -> String {
     let mut out = String::new();
     for r in rows {
         let model = esc(&r.model);
-        let acc_cls = if r.accuracy_pct >= 80.0 {
-            "is-ok"
-        } else {
-            "is-fix"
-        };
+        let acc_cls = if r.accuracy_pct >= 80.0 { "is-ok" } else { "is-fix" };
         let recall_cls = if r.escalation_recall_pct >= 95.0 {
             "is-ok"
         } else {
@@ -39,7 +33,13 @@ pub fn render_model_rows(rows: &[AiEvalModelRow]) -> String {
 pub fn render_confusion_rows(cf: &AiEvalConfusion) -> String {
     let matrix = [
         ("AI: True Positive", cf.tp_as_tp, cf.tp_as_review, cf.tp_as_fp, 1usize),
-        ("AI: Perlu Ditinjau", cf.review_as_tp, cf.review_as_review, cf.review_as_fp, 2usize),
+        (
+            "AI: Perlu Ditinjau",
+            cf.review_as_tp,
+            cf.review_as_review,
+            cf.review_as_fp,
+            2usize,
+        ),
         ("AI: False Positive", cf.fp_as_tp, cf.fp_as_review, cf.fp_as_fp, 3usize),
     ];
     let cell_cls = |col: usize, match_col: usize, val: usize| -> &'static str {
@@ -99,11 +99,7 @@ pub fn render_pending_rows(pending: &[AiEvalPendingGroup]) -> String {
         } else {
             esc(&g.ai_reasoning)
         };
-        let action_label = if g.evaluated {
-            "Edit Nilai"
-        } else {
-            "Koreksi / Nilai"
-        };
+        let action_label = if g.evaluated { "Edit Nilai" } else { "Koreksi / Nilai" };
 
         let _ = write!(
             out,

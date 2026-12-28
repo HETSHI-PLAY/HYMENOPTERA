@@ -6,9 +6,7 @@ use serde_json::{Value, json};
 
 use crate::http::handlers::{app_error_response, is_request_https, json_ok, parse_json_value};
 use crate::http::middleware::CurrentUser;
-use crate::services::auth_store::{
-    AuthStore, build_clear_session_cookie, build_session_cookie, extract_session_token,
-};
+use crate::services::auth_store::{AuthStore, build_clear_session_cookie, build_session_cookie, extract_session_token};
 
 pub async fn me(auth: Inject<Arc<AuthStore>>, request: Request) -> Response {
     if !auth.auth_enabled {
@@ -107,23 +105,12 @@ pub async fn change_password(auth: Inject<Arc<AuthStore>>, request: Request) -> 
         Ok(v) => v,
         Err(e) => return app_error_response(e),
     };
-    let current_password = body
-        .get("currentPassword")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let new_password = body
-        .get("newPassword")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let current_password = body.get("currentPassword").and_then(Value::as_str).unwrap_or("");
+    let new_password = body.get("newPassword").and_then(Value::as_str).unwrap_or("");
     let token = extract_session_token(request.headers());
 
     match auth
-        .change_own_password(
-            &cur.0.id,
-            current_password,
-            new_password,
-            token.as_deref(),
-        )
+        .change_own_password(&cur.0.id, current_password, new_password, token.as_deref())
         .await
     {
         Ok(()) => json_ok(json!({

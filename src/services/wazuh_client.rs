@@ -49,11 +49,7 @@ pub fn build_wazuh_index_url(base_url: &str, index_pattern: &str, suffix: &str) 
     let clean_base = base_url.trim().trim_end_matches('/');
     let idx = {
         let trimmed = index_pattern.trim();
-        if trimmed.is_empty() {
-            "wazuh-alerts-*"
-        } else {
-            trimmed
-        }
+        if trimmed.is_empty() { "wazuh-alerts-*" } else { trimmed }
     };
     let encoded_idx = idx
         .split(',')
@@ -81,13 +77,9 @@ pub async fn request_json(
     timeout_ms: u64,
     body: Option<&Value>,
 ) -> Result<(u16, Option<Value>, String), AppError> {
-    let parsed = Url::parse(url_str)
-        .map_err(|_| AppError::with_status(500, format!("URL tidak valid: {url_str}")))?;
+    let parsed = Url::parse(url_str).map_err(|_| AppError::with_status(500, format!("URL tidak valid: {url_str}")))?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
-        return Err(AppError::with_status(
-            500,
-            "Protokol URL harus http atau https",
-        ));
+        return Err(AppError::with_status(500, "Protokol URL harus http atau https"));
     }
 
     let client = Client::builder()
@@ -98,7 +90,9 @@ pub async fn request_json(
         .build()
         .map_err(|e| AppError::with_status(500, format!("HTTP client error: {e}")))?;
 
-    let mut req = client.request(method, parsed.clone()).header("accept", "application/json");
+    let mut req = client
+        .request(method, parsed.clone())
+        .header("accept", "application/json");
     if let Some(auth) = auth_header {
         req = req.header("authorization", auth);
     }
@@ -110,10 +104,16 @@ pub async fn request_json(
         if e.is_timeout() {
             AppError::with_status(
                 504,
-                format!("Timeout ({timeout_ms} ms) menghubungi {}", parsed.origin().ascii_serialization()),
+                format!(
+                    "Timeout ({timeout_ms} ms) menghubungi {}",
+                    parsed.origin().ascii_serialization()
+                ),
             )
         } else {
-            AppError::with_status(502, format!("Gagal menghubungi {}: {e}", parsed.origin().ascii_serialization()))
+            AppError::with_status(
+                502,
+                format!("Gagal menghubungi {}: {e}", parsed.origin().ascii_serialization()),
+            )
         }
     })?;
 
@@ -200,10 +200,12 @@ pub async fn test_wazuh_connection(w: &WazuhConfig) -> Result<TestWazuhResult, A
                 })),
             )
             .await?;
-            if let Some(total) = search_json.as_ref().and_then(|j| j.get("hits")).and_then(|h| h.get("total")) {
-                doc_count = total
-                    .as_u64()
-                    .or_else(|| total.get("value").and_then(Value::as_u64));
+            if let Some(total) = search_json
+                .as_ref()
+                .and_then(|j| j.get("hits"))
+                .and_then(|h| h.get("total"))
+            {
+                doc_count = total.as_u64().or_else(|| total.get("value").and_then(Value::as_u64));
             }
         }
         Err(err) => return Err(err),
@@ -251,10 +253,7 @@ pub async fn test_wazuh_connection(w: &WazuhConfig) -> Result<TestWazuhResult, A
     })
 }
 
-pub async fn query_wazuh_alerts(
-    w: &WazuhConfig,
-    params: QueryWazuhParams,
-) -> Result<QueryWazuhResult, AppError> {
+pub async fn query_wazuh_alerts(w: &WazuhConfig, params: QueryWazuhParams) -> Result<QueryWazuhResult, AppError> {
     if w.url.trim().is_empty() {
         return Err(AppError::bad_request("Wazuh Indexer URL belum dikonfigurasi."));
     }
@@ -408,9 +407,7 @@ pub struct DiscoveredWazuhAgents {
 
 pub async fn discover_wazuh_tenants(w: &WazuhConfig) -> Result<DiscoveredWazuhAgents, AppError> {
     if w.url.trim().is_empty() {
-        return Err(AppError::bad_request(
-            "Wazuh Indexer URL belum dikonfigurasi.",
-        ));
+        return Err(AppError::bad_request("Wazuh Indexer URL belum dikonfigurasi."));
     }
 
     let body = json!({
@@ -491,10 +488,7 @@ pub async fn discover_wazuh_tenants(w: &WazuhConfig) -> Result<DiscoveredWazuhAg
     })
 }
 
-pub async fn fetch_wazuh_by_ids(
-    w: &WazuhConfig,
-    ids: &[String],
-) -> Result<FetchByIdsResult, AppError> {
+pub async fn fetch_wazuh_by_ids(w: &WazuhConfig, ids: &[String]) -> Result<FetchByIdsResult, AppError> {
     let mut clean_ids = Vec::new();
     for x in ids {
         let s = x.trim();

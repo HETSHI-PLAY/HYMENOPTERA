@@ -91,10 +91,7 @@ pub async fn setup(
 
     set_env_value(&mut lines, "HOST", "0.0.0.0");
     set_env_value(&mut lines, "PORT", &chosen_port);
-    if get_env_value(&lines, "COOKIE_SECURE")
-        .unwrap_or_default()
-        .is_empty()
-    {
+    if get_env_value(&lines, "COOKIE_SECURE").unwrap_or_default().is_empty() {
         set_env_value(&mut lines, "COOKIE_SECURE", "auto");
     }
     if get_env_value(&lines, "APP_URL").is_none() {
@@ -213,12 +210,10 @@ pub async fn setup(
 
 fn load_initial_dotenv(env_file: &Path, example: &Path) -> Result<String, String> {
     if env_file.exists() {
-        return std::fs::read_to_string(env_file)
-            .map_err(|e| format!("membaca {}: {e}", env_file.display()));
+        return std::fs::read_to_string(env_file).map_err(|e| format!("membaca {}: {e}", env_file.display()));
     }
     if example.exists() {
-        return std::fs::read_to_string(example)
-            .map_err(|e| format!("membaca template {}: {e}", example.display()));
+        return std::fs::read_to_string(example).map_err(|e| format!("membaca template {}: {e}", example.display()));
     }
     Ok(default_dotenv_template().to_owned())
 }
@@ -282,11 +277,7 @@ pub(crate) fn parse_dotenv_kv(line: &str) -> Option<(&str, &str)> {
     let without_export = trimmed.strip_prefix("export ").map(str::trim_start).unwrap_or(trimmed);
     let eq = without_export.find('=')?;
     let key = without_export[..eq].trim();
-    if key.is_empty()
-        || !key
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return None;
     }
     let val = without_export[eq + 1..].trim();
@@ -320,18 +311,14 @@ fn set_env_value(lines: &mut Vec<String>, key: &str, value: &str) {
 
 fn write_dotenv_atomic(path: &Path, lines: &[String]) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("membuat direktori {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent).map_err(|e| format!("membuat direktori {}: {e}", parent.display()))?;
     }
     let mut body = lines.join("\n");
     if !body.ends_with('\n') {
         body.push('\n');
     }
 
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(".env");
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or(".env");
     let rand_suffix = generate_hex_secret(4)?;
     let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{rand_suffix}"));
 

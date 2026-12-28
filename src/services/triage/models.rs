@@ -627,8 +627,18 @@ fn default_embedding_threshold() -> f64 {
 }
 pub fn default_priority_mitre() -> Vec<String> {
     [
-        "T1190", "T1059", "T1505.003", "T1110", "T1078", "T1003", "T1021", "T1071", "T1041",
-        "T1486", "T1068", "T1133",
+        "T1190",
+        "T1059",
+        "T1505.003",
+        "T1110",
+        "T1078",
+        "T1003",
+        "T1021",
+        "T1071",
+        "T1041",
+        "T1486",
+        "T1068",
+        "T1133",
     ]
     .iter()
     .map(|s| (*s).to_owned())
@@ -751,9 +761,7 @@ impl Default for IpIntelConfig {
 impl IpIntelConfig {
     pub fn is_configured(&self) -> bool {
         if self.mode.trim().eq_ignore_ascii_case("postgres") {
-            !self.pg_host.trim().is_empty()
-                && !self.pg_database.trim().is_empty()
-                && !self.pg_user.trim().is_empty()
+            !self.pg_host.trim().is_empty() && !self.pg_database.trim().is_empty() && !self.pg_user.trim().is_empty()
         } else {
             !self.sidecar_url.trim().is_empty()
         }
@@ -868,10 +876,7 @@ impl IpIntelSummary {
         }
         self.composite_score >= 40
             || self.has_critical_outcome
-            || matches!(
-                self.verdict.to_ascii_lowercase().as_str(),
-                "malicious" | "suspicious"
-            )
+            || matches!(self.verdict.to_ascii_lowercase().as_str(), "malicious" | "suspicious")
     }
 
     pub fn to_prompt_json(&self) -> Value {
@@ -879,11 +884,7 @@ impl IpIntelSummary {
         obj.insert("ip".into(), Value::String(self.ip.clone()));
         obj.insert("verdict".into(), Value::String(self.verdict.clone()));
         obj.insert("score".into(), Value::from(self.composite_score));
-        if let Some(rs) = self
-            .reputation_source
-            .as_deref()
-            .filter(|s| !s.is_empty())
-        {
+        if let Some(rs) = self.reputation_source.as_deref().filter(|s| !s.is_empty()) {
             obj.insert("reputation_source".into(), Value::String(rs.to_owned()));
         }
         if let Some(a) = self.abuse_score {
@@ -922,19 +923,13 @@ impl IpIntelSummary {
             obj.insert("mitre_tactics".into(), serde_json::json!(top));
         }
         if !self.target_hosts.is_empty() {
-            obj.insert(
-                "target_hosts_count".into(),
-                Value::from(self.target_hosts.len()),
-            );
+            obj.insert("target_hosts_count".into(), Value::from(self.target_hosts.len()));
         }
         if let Some(sub) = self.subnet24.as_deref().filter(|s| !s.is_empty()) {
             obj.insert("subnet24".into(), Value::String(sub.to_owned()));
         }
         if !self.related_ips.is_empty() {
-            obj.insert(
-                "related_ips_count".into(),
-                Value::from(self.related_ips.len()),
-            );
+            obj.insert("related_ips_count".into(), Value::from(self.related_ips.len()));
         }
         if let Some(fs) = self.first_seen.as_deref().filter(|s| !s.is_empty()) {
             obj.insert("first_seen".into(), Value::String(fs.to_owned()));
@@ -952,9 +947,9 @@ fn default_server_config_pre_scoring() -> PreScoringConfig {
 
 fn default_lane_divert_vuln() -> Vec<String> {
     [
-        "23504", "23505", "19004", "19005", "19007", "19011", "19014", "81501", "81502", "81503",
-        "81504", "81505", "81506", "81507", "81508", "81509", "81530", "81531", "81543", "81544",
-        "81552", "81563", "81564", "87418", "87419", "87424", "87425", "87426", "87427",
+        "23504", "23505", "19004", "19005", "19007", "19011", "19014", "81501", "81502", "81503", "81504", "81505",
+        "81506", "81507", "81508", "81509", "81530", "81531", "81543", "81544", "81552", "81563", "81564", "87418",
+        "87419", "87424", "87425", "87426", "87427",
     ]
     .into_iter()
     .map(ToOwned::to_owned)
@@ -962,9 +957,9 @@ fn default_lane_divert_vuln() -> Vec<String> {
 }
 fn default_lane_divert_health() -> Vec<String> {
     [
-        "202", "203", "213", "216", "218", "220", "222", "231", "232", "235", "236", "239", "240",
-        "560", "531", "1007", "5134", "5135", "5137", "5138", "5139", "5141", "30104", "30304",
-        "30120", "30119", "403", "404", "405", "423", "424",
+        "202", "203", "213", "216", "218", "220", "222", "231", "232", "235", "236", "239", "240", "560", "531",
+        "1007", "5134", "5135", "5137", "5138", "5139", "5141", "30104", "30304", "30120", "30119", "403", "404",
+        "405", "423", "424",
     ]
     .into_iter()
     .map(ToOwned::to_owned)
@@ -972,8 +967,8 @@ fn default_lane_divert_health() -> Vec<String> {
 }
 fn default_lane2_web_volume() -> Vec<String> {
     [
-        "30411", "31151", "31533", "31163", "31162", "30116", "30117", "30202", "30316", "30317",
-        "31161", "31320", "31333", "31335", "9505",
+        "30411", "31151", "31533", "31163", "31162", "30116", "30117", "30202", "30316", "30317", "31161", "31320",
+        "31333", "31335", "9505",
     ]
     .into_iter()
     .map(ToOwned::to_owned)
@@ -981,26 +976,22 @@ fn default_lane2_web_volume() -> Vec<String> {
 }
 fn default_lane3_host_context() -> Vec<String> {
     [
-        "550", "553", "592", "510", "2902", "2903", "2904", "517", "533", "555", "580", "581",
-        "593", "2833", "5104", "5113", "5132", "5133", "5901", "5902", "5904", "7101", "80710",
-        "80711", "80712", "80713", "80714", "80715", "80716", "80717", "80721", "80731", "80732",
-        "80793", "80794",
+        "550", "553", "592", "510", "2902", "2903", "2904", "517", "533", "555", "580", "581", "593", "2833", "5104",
+        "5113", "5132", "5133", "5901", "5902", "5904", "7101", "80710", "80711", "80712", "80713", "80714", "80715",
+        "80716", "80717", "80721", "80731", "80732", "80793", "80794",
     ]
     .into_iter()
     .map(ToOwned::to_owned)
     .collect()
 }
 fn default_lane_dpkg_rules() -> Vec<String> {
-    ["2902", "2903", "2904"]
-        .into_iter()
-        .map(ToOwned::to_owned)
-        .collect()
+    ["2902", "2903", "2904"].into_iter().map(ToOwned::to_owned).collect()
 }
 fn default_lane4_attack() -> Vec<String> {
     [
-        "31510", "31103", "100023", "31153", "31152", "31154", "9510", "9551", "30109", "30310",
-        "31316", "100011", "100013", "100029", "100034", "100040", "100041", "513", "518", "521",
-        "408", "411", "412", "417", "425", "427", "428",
+        "31510", "31103", "100023", "31153", "31152", "31154", "9510", "9551", "30109", "30310", "31316", "100011",
+        "100013", "100029", "100034", "100040", "100041", "513", "518", "521", "408", "411", "412", "417", "425",
+        "427", "428",
     ]
     .into_iter()
     .map(ToOwned::to_owned)
@@ -1014,8 +1005,8 @@ fn default_lane_official_noise() -> Vec<String> {
 }
 fn default_lane_always_report() -> Vec<String> {
     [
-        "513", "518", "521", "100023", "99902", "99904", "99905", "99907", "99908", "99911",
-        "99914", "99915", "99916", "99917", "99918", "99919",
+        "513", "518", "521", "100023", "99902", "99904", "99905", "99907", "99908", "99911", "99914", "99915", "99916",
+        "99917", "99918", "99919",
     ]
     .into_iter()
     .map(ToOwned::to_owned)

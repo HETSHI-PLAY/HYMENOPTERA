@@ -59,8 +59,7 @@ pub fn parse_json_value(request: &Request) -> Result<Value, AppError> {
     if bytes.iter().all(|b| b.is_ascii_whitespace()) {
         return Ok(json!({}));
     }
-    serde_json::from_slice::<Value>(bytes)
-        .map_err(|e| AppError::bad_request(format!("Invalid JSON body: {e}")))
+    serde_json::from_slice::<Value>(bytes).map_err(|e| AppError::bad_request(format!("Invalid JSON body: {e}")))
 }
 
 pub fn parse_json_body_as<T: DeserializeOwned + Default>(request: &Request) -> Result<T, AppError> {
@@ -70,8 +69,7 @@ pub fn parse_json_body_as<T: DeserializeOwned + Default>(request: &Request) -> R
     if bytes.iter().all(|b| b.is_ascii_whitespace()) {
         return Ok(T::default());
     }
-    serde_json::from_slice::<T>(bytes)
-        .map_err(|e| AppError::bad_request(format!("Invalid JSON body: {e}")))
+    serde_json::from_slice::<T>(bytes).map_err(|e| AppError::bad_request(format!("Invalid JSON body: {e}")))
 }
 
 pub fn parse_query_map(request: &Request) -> HashMap<String, String> {
@@ -124,11 +122,7 @@ pub fn is_request_https(request: &Request) -> bool {
 }
 
 pub fn request_proto_and_host(request: &Request) -> Option<(&'static str, String)> {
-    let proto = if is_request_https(request) {
-        "https"
-    } else {
-        "http"
-    };
+    let proto = if is_request_https(request) { "https" } else { "http" };
     let raw_host = request
         .header("x-forwarded-host")
         .and_then(|s| s.split(',').next())

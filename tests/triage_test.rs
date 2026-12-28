@@ -7,9 +7,7 @@ use std::time::Duration;
 use app::services::exclusions::evaluate_exclusions;
 use app::services::ip_intel_client::parse_ip_intel_record;
 use app::services::triage::TriageEngine;
-use app::services::triage::models::{
-    ExclusionRule, MAX_ALERTS_PER_CASE, format_ms_iso, now_ms, parse_iso_ms,
-};
+use app::services::triage::models::{ExclusionRule, MAX_ALERTS_PER_CASE, format_ms_iso, now_ms, parse_iso_ms};
 use app::testing::create_with_data_dir;
 use laravel::axum::{
     Json as AxumJson, Router,
@@ -31,10 +29,7 @@ struct TempDirGuard {
 impl TempDirGuard {
     fn new(prefix: &str) -> Self {
         let seq = TRIAGE_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "hymenoptera-trg-{prefix}-{}-{seq}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("hymenoptera-trg-{prefix}-{}-{seq}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         Self { path: dir }
     }
@@ -152,11 +147,7 @@ fn filter_wazuh_hits(hits: &[Value], query_body: &Value) -> Vec<Value> {
     {
         let mut set = HashSet::new();
         for s in shoulds {
-            if let Some(vals) = s
-                .get("ids")
-                .and_then(|i| i.get("values"))
-                .and_then(Value::as_array)
-            {
+            if let Some(vals) = s.get("ids").and_then(|i| i.get("values")).and_then(Value::as_array) {
                 for v in vals {
                     if let Some(id) = v.as_str() {
                         set.insert(id.to_owned());
@@ -273,88 +264,80 @@ async fn start_mock_wazuh() -> (String, MockWazuhState) {
         )
         .route(
             "/{index}/_count",
-            post(
-                |State(st): State<MockWazuhState>, body: AxumJson<Value>| async move {
-                    let code = st.count_status.load(Ordering::Relaxed);
-                    if code != 200 {
-                        return (
-                            StatusCode::from_u16(code as u16).unwrap_or(StatusCode::FORBIDDEN),
-                            AxumJson(json!({ "error": "count forbidden" })),
-                        );
-                    }
-                    let hits = st.hits.lock().await;
-                    let matched = filter_wazuh_hits(&hits, &body.0);
-                    (StatusCode::OK, AxumJson(json!({ "count": matched.len() })))
-                },
-            ),
+            post(|State(st): State<MockWazuhState>, body: AxumJson<Value>| async move {
+                let code = st.count_status.load(Ordering::Relaxed);
+                if code != 200 {
+                    return (
+                        StatusCode::from_u16(code as u16).unwrap_or(StatusCode::FORBIDDEN),
+                        AxumJson(json!({ "error": "count forbidden" })),
+                    );
+                }
+                let hits = st.hits.lock().await;
+                let matched = filter_wazuh_hits(&hits, &body.0);
+                (StatusCode::OK, AxumJson(json!({ "count": matched.len() })))
+            }),
         )
         .route(
             "/{index}/_search",
-            post(
-                |State(st): State<MockWazuhState>, body: AxumJson<Value>| async move {
-                    st.search_requests.lock().await.push(body.0.clone());
-                    let hits = st.hits.lock().await;
-                    let st_matched = filter_wazuh_hits(&hits, &body.0);
-                    let total = st_matched.len();
-                    let asc = body
-                        .0
-                        .get("sort")
-                        .and_then(Value::as_array)
-                        .and_then(|arr| arr.first())
-                        .and_then(|o| o.get("@timestamp"))
-                        .and_then(|t| t.get("order"))
+            post(|State(st): State<MockWazuhState>, body: AxumJson<Value>| async move {
+                st.search_requests.lock().await.push(body.0.clone());
+                let hits = st.hits.lock().await;
+                let st_matched = filter_wazuh_hits(&hits, &body.0);
+                let total = st_matched.len();
+                let asc = body
+                    .0
+                    .get("sort")
+                    .and_then(Value::as_array)
+                    .and_then(|arr| arr.first())
+                    .and_then(|o| o.get("@timestamp"))
+                    .and_then(|t| t.get("order"))
+                    .and_then(Value::as_str)
+                    == Some("asc");
+                let search_after = body.0.get("search_after").and_then(Value::as_array).cloned();
+                let filtered_cursor = st_matched.into_iter().filter(|h| {
+                    let Some(ref sa) = search_after else {
+                        return true;
+                    };
+                    let sa_ts = sa.first().and_then(Value::as_i64).unwrap_or(0);
+                    let sa_id = sa.get(1).and_then(Value::as_str).unwrap_or("");
+                    let h_ts = h
+                        .pointer("/_source/@timestamp")
                         .and_then(Value::as_str)
-                        == Some("asc");
-                    let search_after = body.0.get("search_after").and_then(Value::as_array).cloned();
-                    let filtered_cursor = st_matched.into_iter().filter(|h| {
-                        let Some(ref sa) = search_after else {
-                            return true;
-                        };
-                        let sa_ts = sa.first().and_then(Value::as_i64).unwrap_or(0);
-                        let sa_id = sa.get(1).and_then(Value::as_str).unwrap_or("");
+                        .and_then(parse_iso_ms)
+                        .unwrap_or(0);
+                    let h_id = h.get("_id").and_then(Value::as_str).unwrap_or("");
+                    if asc {
+                        (h_ts, h_id) > (sa_ts, sa_id)
+                    } else {
+                        (h_ts, h_id) < (sa_ts, sa_id)
+                    }
+                });
+                let size = body.0.get("size").and_then(Value::as_u64).unwrap_or(500) as usize;
+                let sliced: Vec<Value> = filtered_cursor
+                    .take(size)
+                    .map(|mut h| {
                         let h_ts = h
                             .pointer("/_source/@timestamp")
                             .and_then(Value::as_str)
                             .and_then(parse_iso_ms)
                             .unwrap_or(0);
-                        let h_id = h.get("_id").and_then(Value::as_str).unwrap_or("");
-                        if asc {
-                            (h_ts, h_id) > (sa_ts, sa_id)
-                        } else {
-                            (h_ts, h_id) < (sa_ts, sa_id)
+                        let h_id = h.get("_id").and_then(Value::as_str).unwrap_or("").to_owned();
+                        if let Some(obj) = h.as_object_mut() {
+                            obj.insert("sort".into(), json!([h_ts, h_id]));
                         }
-                    });
-                    let size = body.0.get("size").and_then(Value::as_u64).unwrap_or(500) as usize;
-                    let sliced: Vec<Value> = filtered_cursor
-                        .take(size)
-                        .map(|mut h| {
-                            let h_ts = h
-                                .pointer("/_source/@timestamp")
-                                .and_then(Value::as_str)
-                                .and_then(parse_iso_ms)
-                                .unwrap_or(0);
-                            let h_id = h
-                                .get("_id")
-                                .and_then(Value::as_str)
-                                .unwrap_or("")
-                                .to_owned();
-                            if let Some(obj) = h.as_object_mut() {
-                                obj.insert("sort".into(), json!([h_ts, h_id]));
-                            }
-                            h
-                        })
-                        .collect();
-                    (
-                        StatusCode::OK,
-                        AxumJson(json!({
-                            "hits": {
-                                "total": { "value": total, "relation": "eq" },
-                                "hits": sliced
-                            }
-                        })),
-                    )
-                },
-            ),
+                        h
+                    })
+                    .collect();
+                (
+                    StatusCode::OK,
+                    AxumJson(json!({
+                        "hits": {
+                            "total": { "value": total, "relation": "eq" },
+                            "hits": sliced
+                        }
+                    })),
+                )
+            }),
         )
         .with_state(state.clone());
 
@@ -372,18 +355,9 @@ fn classify_candidate_mock(cand: &Value) -> Value {
         .and_then(Value::as_str)
         .unwrap_or("cand_0")
         .to_owned();
-    let tenant = cand
-        .get("tenant")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
-    let rule_id = cand
-        .get("rule_id")
-        .and_then(Value::as_str)
-        .unwrap_or("0");
-    let path = cand
-        .get("normalized_path")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let tenant = cand.get("tenant").and_then(Value::as_str).unwrap_or("unknown");
+    let rule_id = cand.get("rule_id").and_then(Value::as_str).unwrap_or("0");
+    let path = cand.get("normalized_path").and_then(Value::as_str).unwrap_or("");
     let samples_str = cand
         .get("samples")
         .map(Value::to_string)
@@ -438,217 +412,202 @@ async fn start_mock_ollama() -> (String, MockOllamaState) {
                 let code = st.tags_status.load(Ordering::Relaxed);
                 if code != 200 {
                     return (
-                        StatusCode::from_u16(code as u16)
-                            .unwrap_or(StatusCode::SERVICE_UNAVAILABLE),
+                        StatusCode::from_u16(code as u16).unwrap_or(StatusCode::SERVICE_UNAVAILABLE),
                         AxumJson(json!({ "error": "ollama down" })),
                     );
                 }
-                let models: Vec<Value> = st
-                    .models
-                    .lock()
-                    .await
-                    .iter()
-                    .map(|m| json!({ "name": m }))
-                    .collect();
+                let models: Vec<Value> = st.models.lock().await.iter().map(|m| json!({ "name": m })).collect();
                 (StatusCode::OK, AxumJson(json!({ "models": models })))
             }),
         )
         .route(
             "/api/chat",
-            post(
-                |State(st): State<MockOllamaState>, body: AxumJson<Value>| async move {
-                    st.requests.lock().await.push(body.0.clone());
+            post(|State(st): State<MockOllamaState>, body: AxumJson<Value>| async move {
+                st.requests.lock().await.push(body.0.clone());
 
-                    let user_msg = body
-                        .0
-                        .get("messages")
-                        .and_then(Value::as_array)
-                        .and_then(|arr| arr.iter().find(|m| m.get("role").and_then(Value::as_str) == Some("user")))
-                        .and_then(|m| m.get("content"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
+                let user_msg = body
+                    .0
+                    .get("messages")
+                    .and_then(Value::as_array)
+                    .and_then(|arr| {
+                        arr.iter()
+                            .find(|m| m.get("role").and_then(Value::as_str) == Some("user"))
+                    })
+                    .and_then(|m| m.get("content"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
 
-                    // Detect exclusion suggestion prompt
-                    if user_msg.contains("RULE EXCLUSION")
-                        || body
-                            .0
-                            .pointer("/format/properties/rules")
-                            .is_some()
-                    {
-                        let custom_rules = st.custom_exclusion_rules.lock().await.clone();
-                        let rules = custom_rules.unwrap_or_else(|| {
-                            vec![json!({
-                                "target": "path",
-                                "mode": "wildcard",
-                                "pattern": "/apps/*/heartbeat",
-                                "ruleIds": ["31101"],
-                                "httpStatuses": ["404"],
-                                "srcIps": [],
-                                "userAgent": "",
-                                "referer": "",
-                                "note": "AI Suggested heartbeat rule"
-                            })]
-                        });
-                        let content = json!({
-                            "reasoning": "Saran AI berbasis pola noise path dan user-agent berulang.",
-                            "rules": rules,
-                        })
-                        .to_string();
-                        return (
+                // Detect exclusion suggestion prompt
+                if user_msg.contains("RULE EXCLUSION") || body.0.pointer("/format/properties/rules").is_some() {
+                    let custom_rules = st.custom_exclusion_rules.lock().await.clone();
+                    let rules = custom_rules.unwrap_or_else(|| {
+                        vec![json!({
+                            "target": "path",
+                            "mode": "wildcard",
+                            "pattern": "/apps/*/heartbeat",
+                            "ruleIds": ["31101"],
+                            "httpStatuses": ["404"],
+                            "srcIps": [],
+                            "userAgent": "",
+                            "referer": "",
+                            "note": "AI Suggested heartbeat rule"
+                        })]
+                    });
+                    let content = json!({
+                        "reasoning": "Saran AI berbasis pola noise path dan user-agent berulang.",
+                        "rules": rules,
+                    })
+                    .to_string();
+                    return (
+                        StatusCode::OK,
+                        AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                    );
+                }
+
+                // Extract candidates JSON from user prompt
+                let candidates: Vec<Value> = user_msg
+                    .lines()
+                    .find(|l| l.trim_start().starts_with('['))
+                    .and_then(|l| serde_json::from_str::<Vec<Value>>(l.trim()).ok())
+                    .unwrap_or_default();
+
+                let behavior = { st.behavior.lock().await.clone() };
+                match behavior {
+                    OllamaBehavior::Down => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        AxumJson(json!({ "error": "Service unavailable" })),
+                    ),
+                    OllamaBehavior::Transient503ThenOk { remaining_fails } => {
+                        if remaining_fails > 0 {
+                            *st.behavior.lock().await = OllamaBehavior::Transient503ThenOk {
+                                remaining_fails: remaining_fails - 1,
+                            };
+                            return (
+                                StatusCode::SERVICE_UNAVAILABLE,
+                                AxumJson(json!({ "error": "temporary overload 503" })),
+                            );
+                        }
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let content = json!({ "results": results }).to_string();
+                        (
                             StatusCode::OK,
                             AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                        );
+                        )
                     }
-
-                    // Extract candidates JSON from user prompt
-                    let candidates: Vec<Value> = user_msg
-                        .lines()
-                        .find(|l| l.trim_start().starts_with('['))
-                        .and_then(|l| serde_json::from_str::<Vec<Value>>(l.trim()).ok())
-                        .unwrap_or_default();
-
-                    let behavior = { st.behavior.lock().await.clone() };
-                    match behavior {
-                        OllamaBehavior::Down => (
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            AxumJson(json!({ "error": "Service unavailable" })),
-                        ),
-                        OllamaBehavior::Transient503ThenOk { remaining_fails } => {
-                            if remaining_fails > 0 {
-                                *st.behavior.lock().await = OllamaBehavior::Transient503ThenOk {
-                                    remaining_fails: remaining_fails - 1,
-                                };
-                                return (
-                                    StatusCode::SERVICE_UNAVAILABLE,
-                                    AxumJson(json!({ "error": "temporary overload 503" })),
-                                );
-                            }
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
-                            let content = json!({ "results": results }).to_string();
-                            (
-                                StatusCode::OK,
-                                AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
+                    OllamaBehavior::PoisonCandidateFail { pattern } => {
+                        let has_poison = candidates.iter().any(|c| {
+                            c.to_string()
+                                .to_ascii_lowercase()
+                                .contains(&pattern.to_ascii_lowercase())
+                        });
+                        if has_poison {
+                            return (
+                                StatusCode::BAD_GATEWAY,
+                                AxumJson(json!({ "error": "poison candidate rejected" })),
+                            );
                         }
-                        OllamaBehavior::PoisonCandidateFail { pattern } => {
-                            let has_poison = candidates
-                                .iter()
-                                .any(|c| c.to_string().to_ascii_lowercase().contains(&pattern.to_ascii_lowercase()));
-                            if has_poison {
-                                return (
-                                    StatusCode::BAD_GATEWAY,
-                                    AxumJson(json!({ "error": "poison candidate rejected" })),
-                                );
-                            }
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
-                            let content = json!({ "results": results }).to_string();
-                            (
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let content = json!({ "results": results }).to_string();
+                        (
+                            StatusCode::OK,
+                            AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                        )
+                    }
+                    OllamaBehavior::StrictSchemaTruncatedThenJson => {
+                        if body.0.get("format").is_some_and(Value::is_object) {
+                            return (
                                 StatusCode::OK,
-                                AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
-                        }
-                        OllamaBehavior::StrictSchemaTruncatedThenJson => {
-                            if body.0.get("format").is_some_and(Value::is_object) {
-                                return (
-                                    StatusCode::OK,
-                                    AxumJson(json!({
-                                        "message": {
-                                            "role": "assistant",
-                                            "content": "{\"results\": [{\"candidate_id\": \"broken"
-                                        }
-                                    })),
-                                );
-                            }
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
-                            let content = json!({ "results": results }).to_string();
-                            (
-                                StatusCode::OK,
-                                AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
-                        }
-                        OllamaBehavior::TruncatedSalvage => {
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
-                            let mut content = json!({ "results": results }).to_string();
-                            // Append trailing truncated item so full JSON parse fails and salvage recovers valid items
-                            content.truncate(content.len().saturating_sub(2));
-                            content.push_str(", {\"candidate_id\": \"incomplete\"");
-                            (
-                                StatusCode::OK,
-                                AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
-                        }
-                        OllamaBehavior::DelayNormal { delay_ms } => {
-                            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
-                            let content = json!({ "results": results }).to_string();
-                            (
-                                StatusCode::OK,
-                                AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
-                        }
-                        OllamaBehavior::OkOnceThenVmCrash { remaining_ok } => {
-                            if remaining_ok > 0 {
-                                *st.behavior.lock().await = OllamaBehavior::OkOnceThenVmCrash {
-                                    remaining_ok: remaining_ok - 1,
-                                };
-                                let results: Vec<Value> =
-                                    candidates.iter().map(classify_candidate_mock).collect();
-                                let content = json!({ "results": results }).to_string();
-                                return (
-                                    StatusCode::OK,
-                                    AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                                );
-                            }
-                            (
-                                StatusCode::SERVICE_UNAVAILABLE,
                                 AxumJson(json!({
-                                    "error": "model runner process has terminated: CUDA out of memory"
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "{\"results\": [{\"candidate_id\": \"broken"
+                                    }
                                 })),
-                            )
+                            );
                         }
-                        OllamaBehavior::Normal => {
-                            let results: Vec<Value> =
-                                candidates.iter().map(classify_candidate_mock).collect();
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let content = json!({ "results": results }).to_string();
+                        (
+                            StatusCode::OK,
+                            AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                        )
+                    }
+                    OllamaBehavior::TruncatedSalvage => {
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let mut content = json!({ "results": results }).to_string();
+                        // Append trailing truncated item so full JSON parse fails and salvage recovers valid items
+                        content.truncate(content.len().saturating_sub(2));
+                        content.push_str(", {\"candidate_id\": \"incomplete\"");
+                        (
+                            StatusCode::OK,
+                            AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                        )
+                    }
+                    OllamaBehavior::DelayNormal { delay_ms } => {
+                        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let content = json!({ "results": results }).to_string();
+                        (
+                            StatusCode::OK,
+                            AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                        )
+                    }
+                    OllamaBehavior::OkOnceThenVmCrash { remaining_ok } => {
+                        if remaining_ok > 0 {
+                            *st.behavior.lock().await = OllamaBehavior::OkOnceThenVmCrash {
+                                remaining_ok: remaining_ok - 1,
+                            };
+                            let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
                             let content = json!({ "results": results }).to_string();
-                                (
+                            return (
                                 StatusCode::OK,
                                 AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
-                            )
+                            );
                         }
+                        (
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            AxumJson(json!({
+                                "error": "model runner process has terminated: CUDA out of memory"
+                            })),
+                        )
                     }
-                },
-            ),
+                    OllamaBehavior::Normal => {
+                        let results: Vec<Value> = candidates.iter().map(classify_candidate_mock).collect();
+                        let content = json!({ "results": results }).to_string();
+                        (
+                            StatusCode::OK,
+                            AxumJson(json!({ "message": { "role": "assistant", "content": content } })),
+                        )
+                    }
+                }
+            }),
         )
         .route(
             "/api/embed",
-            post(|State(st): State<MockOllamaState>, AxumJson(body): AxumJson<Value>| async move {
-                st.embed_requests.lock().await.push(body.clone());
-                let inputs: Vec<String> = match body.get("input") {
-                    Some(Value::Array(arr)) => arr
-                        .iter()
-                        .filter_map(|v| v.as_str().map(ToOwned::to_owned))
-                        .collect(),
-                    Some(Value::String(s)) => vec![s.clone()],
-                    _ => Vec::new(),
-                };
-                let embeddings: Vec<Vec<f32>> = inputs
-                    .iter()
-                    .map(|txt| {
-                        let low = txt.to_ascii_lowercase();
-                        if low.contains("distinct_topic_b") {
-                            vec![0.0, 1.0, 0.0]
-                        } else {
-                            vec![1.0, 0.0, 0.0]
+            post(
+                |State(st): State<MockOllamaState>, AxumJson(body): AxumJson<Value>| async move {
+                    st.embed_requests.lock().await.push(body.clone());
+                    let inputs: Vec<String> = match body.get("input") {
+                        Some(Value::Array(arr)) => {
+                            arr.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect()
                         }
-                    })
-                    .collect();
-                (StatusCode::OK, AxumJson(json!({ "embeddings": embeddings })))
-            }),
+                        Some(Value::String(s)) => vec![s.clone()],
+                        _ => Vec::new(),
+                    };
+                    let embeddings: Vec<Vec<f32>> = inputs
+                        .iter()
+                        .map(|txt| {
+                            let low = txt.to_ascii_lowercase();
+                            if low.contains("distinct_topic_b") {
+                                vec![0.0, 1.0, 0.0]
+                            } else {
+                                vec![1.0, 0.0, 0.0]
+                            }
+                        })
+                        .collect();
+                    (StatusCode::OK, AxumJson(json!({ "embeddings": embeddings })))
+                },
+            ),
         )
         .with_state(state.clone());
 
@@ -677,10 +636,10 @@ fn make_hit(
 ) -> Value {
     let mut agent = json!({ "id": "001", "name": agent_name });
     if let Some(tl) = tenant_label {
-        agent.as_object_mut().unwrap().insert(
-            "labels".into(),
-            json!({ "tenant": tl, "group": tl }),
-        );
+        agent
+            .as_object_mut()
+            .unwrap()
+            .insert("labels".into(), json!({ "tenant": tl, "group": tl }));
     }
     json!({
         "_id": id,
@@ -811,7 +770,14 @@ async fn scenario_03_04_05_exclusions_tenant_isolation_raw_immutability_and_live
     };
     assert!(evaluate_exclusions(&raw_sample, &[mk_rule("path", "contains", "siakad/mhs")], "alpha").excluded);
     assert!(evaluate_exclusions(&raw_sample, &[mk_rule("path", "starts_with", "/api/v1/")], "alpha").excluded);
-    assert!(evaluate_exclusions(&raw_sample, &[mk_rule("path", "regex", r"^/api/v\d+/siakad/.*")], "alpha").excluded);
+    assert!(
+        evaluate_exclusions(
+            &raw_sample,
+            &[mk_rule("path", "regex", r"^/api/v\d+/siakad/.*")],
+            "alpha"
+        )
+        .excluded
+    );
     assert!(evaluate_exclusions(&raw_sample, &[mk_rule("path", "wildcard", "/api/v1/*/mhs/*")], "alpha").excluded);
     assert!(!evaluate_exclusions(&raw_sample, &[mk_rule("path", "contains", "siakad/mhs")], "beta").excluded);
 
@@ -823,10 +789,62 @@ async fn scenario_03_04_05_exclusions_tenant_isolation_raw_immutability_and_live
     let t4 = format_ms_iso(now_val - 30_000);
 
     let hits = vec![
-        make_hit("al-alpha-atk", &t1, None, "web-alpha-01", "31106", 12, "SQLi attempt", "/search?q=1+union+select", "45.1.1.1", "403", "sqlmap/1.7", "sqlmap payload /.env"),
-        make_hit("al-alpha-fp", &t2, None, "web-alpha-02", "31101", 8, "Web 404", "/apps/form/submit", "10.0.0.5", "404", "Mozilla/5.0", "GET /apps/form/submit"),
-        make_hit("al-alpha-ex", &t3, None, "web-alpha-01", "31101", 7, "Login noise", "/login.php", "10.0.0.6", "200", "Mozilla/5.0", "GET /login.php"),
-        make_hit("al-beta-atk", &t4, Some("beta"), "srv-beta", "31104", 13, "Env probe", "/.env", "45.2.2.2", "404", "l9scan/1.0", "GET /.env"),
+        make_hit(
+            "al-alpha-atk",
+            &t1,
+            None,
+            "web-alpha-01",
+            "31106",
+            12,
+            "SQLi attempt",
+            "/search?q=1+union+select",
+            "45.1.1.1",
+            "403",
+            "sqlmap/1.7",
+            "sqlmap payload /.env",
+        ),
+        make_hit(
+            "al-alpha-fp",
+            &t2,
+            None,
+            "web-alpha-02",
+            "31101",
+            8,
+            "Web 404",
+            "/apps/form/submit",
+            "10.0.0.5",
+            "404",
+            "Mozilla/5.0",
+            "GET /apps/form/submit",
+        ),
+        make_hit(
+            "al-alpha-ex",
+            &t3,
+            None,
+            "web-alpha-01",
+            "31101",
+            7,
+            "Login noise",
+            "/login.php",
+            "10.0.0.6",
+            "200",
+            "Mozilla/5.0",
+            "GET /login.php",
+        ),
+        make_hit(
+            "al-beta-atk",
+            &t4,
+            Some("beta"),
+            "srv-beta",
+            "31104",
+            13,
+            "Env probe",
+            "/.env",
+            "45.2.2.2",
+            "404",
+            "l9scan/1.0",
+            "GET /.env",
+        ),
     ];
     wazuh.set_hits(hits).await;
 
@@ -856,9 +874,21 @@ async fn scenario_03_04_05_exclusions_tenant_isolation_raw_immutability_and_live
     let q_res = app.get("/api/triage/queue").await.json();
     let groups = q_res["groups"].as_array().unwrap();
     assert_eq!(groups.len(), 3);
-    assert!(groups.iter().any(|g| g["tenant_mapped"] == "alpha" && g["verdict"] == "TRUE_POSITIVE"));
-    assert!(groups.iter().any(|g| g["tenant_mapped"] == "alpha" && g["verdict"] == "FALSE_POSITIVE"));
-    assert!(groups.iter().any(|g| g["tenant_mapped"] == "beta" && g["verdict"] == "TRUE_POSITIVE"));
+    assert!(
+        groups
+            .iter()
+            .any(|g| g["tenant_mapped"] == "alpha" && g["verdict"] == "TRUE_POSITIVE")
+    );
+    assert!(
+        groups
+            .iter()
+            .any(|g| g["tenant_mapped"] == "alpha" && g["verdict"] == "FALSE_POSITIVE")
+    );
+    assert!(
+        groups
+            .iter()
+            .any(|g| g["tenant_mapped"] == "beta" && g["verdict"] == "TRUE_POSITIVE")
+    );
     for g in groups {
         for al in g["alerts"].as_array().unwrap() {
             assert!(al["raw_wazuh_alert"]["rule"]["id"].is_string());
@@ -873,9 +903,21 @@ async fn scenario_03_04_05_exclusions_tenant_isolation_raw_immutability_and_live
     assert_eq!(l_json["displayedCount"], 4);
     assert_eq!(l_json["parityMatch"], true);
     let items = l_json["items"].as_array().unwrap();
-    assert!(items.iter().any(|i| i["alert_id"] == "al-alpha-atk" && i["status_code"] == "triaged_tp"));
-    assert!(items.iter().any(|i| i["alert_id"] == "al-alpha-fp" && i["status_code"] == "triaged_fp"));
-    assert!(items.iter().any(|i| i["alert_id"] == "al-alpha-ex" && i["status_code"] == "excluded"));
+    assert!(
+        items
+            .iter()
+            .any(|i| i["alert_id"] == "al-alpha-atk" && i["status_code"] == "triaged_tp")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i["alert_id"] == "al-alpha-fp" && i["status_code"] == "triaged_fp")
+    );
+    assert!(
+        items
+            .iter()
+            .any(|i| i["alert_id"] == "al-alpha-ex" && i["status_code"] == "excluded")
+    );
 }
 
 #[laravel::test]
@@ -886,9 +928,48 @@ async fn scenario_06_07_08_merge_promote_chunking_history_and_ollama_down_dedup(
 
     let now_val = now_ms();
     let hits = vec![
-        make_hit("m-1", &format_ms_iso(now_val - 40_000), Some("alpha"), "web-p1", "31106", 12, "Attack 1", "/.env", "1.1.1.1", "404", "curl", "/.env"),
-        make_hit("m-2", &format_ms_iso(now_val - 30_000), Some("alpha"), "web-p2", "31107", 10, "Anomaly 2", "/admin/probe", "1.1.1.2", "403", "curl", "/admin/probe"),
-        make_hit("m-3", &format_ms_iso(now_val - 20_000), Some("beta"), "web-w1", "31106", 12, "Attack W", "/.git/config", "2.2.2.2", "404", "curl", "/.git/config"),
+        make_hit(
+            "m-1",
+            &format_ms_iso(now_val - 40_000),
+            Some("alpha"),
+            "web-p1",
+            "31106",
+            12,
+            "Attack 1",
+            "/.env",
+            "1.1.1.1",
+            "404",
+            "curl",
+            "/.env",
+        ),
+        make_hit(
+            "m-2",
+            &format_ms_iso(now_val - 30_000),
+            Some("alpha"),
+            "web-p2",
+            "31107",
+            10,
+            "Anomaly 2",
+            "/admin/probe",
+            "1.1.1.2",
+            "403",
+            "curl",
+            "/admin/probe",
+        ),
+        make_hit(
+            "m-3",
+            &format_ms_iso(now_val - 20_000),
+            Some("beta"),
+            "web-w1",
+            "31106",
+            12,
+            "Attack W",
+            "/.git/config",
+            "2.2.2.2",
+            "404",
+            "curl",
+            "/.git/config",
+        ),
     ];
     wazuh.set_hits(hits).await;
 
@@ -908,10 +989,7 @@ async fn scenario_06_07_08_merge_promote_chunking_history_and_ollama_down_dedup(
         .filter(|g| g["tenant_mapped"] == "alpha")
         .map(|g| g["group_id"].as_str().unwrap().to_owned())
         .collect();
-    let beta_id = groups
-        .iter()
-        .find(|g| g["tenant_mapped"] == "beta")
-        .unwrap()["group_id"]
+    let beta_id = groups.iter().find(|g| g["tenant_mapped"] == "beta").unwrap()["group_id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -934,12 +1012,14 @@ async fn scenario_06_07_08_merge_promote_chunking_history_and_ollama_down_dedup(
     // 7. Promote chunking > MAX_ALERTS_PER_CASE (1050 alerts -> [1000, 50])
     assert_eq!(MAX_ALERTS_PER_CASE, 1000);
     let raw_bulk: Vec<Value> = (0..1050)
-        .map(|i| json!({
-            "id": format!("bulk-{i}"),
-            "@timestamp": format_ms_iso(now_val),
-            "agent": { "name": "alpha-web", "labels": { "tenant": "alpha" } },
-            "rule": { "id": "31106", "level": 12, "description": "Bulk test" }
-        }))
+        .map(|i| {
+            json!({
+                "id": format!("bulk-{i}"),
+                "@timestamp": format_ms_iso(now_val),
+                "agent": { "name": "alpha-web", "labels": { "tenant": "alpha" } },
+                "rule": { "id": "31106", "level": 12, "description": "Bulk test" }
+            })
+        })
         .collect();
     let promo_bulk = app
         .post("/api/triage/promote")
@@ -994,8 +1074,34 @@ async fn scenario_06_07_08_merge_promote_chunking_history_and_ollama_down_dedup(
     ollama.set_behavior(OllamaBehavior::Down).await;
     wazuh
         .set_hits(vec![
-            make_hit("m-1", &format_ms_iso(now_val - 40_000), Some("alpha"), "web-p1", "31106", 12, "Old", "/.env", "1.1.1.1", "404", "curl", "/.env"),
-            make_hit("m-new", &format_ms_iso(now_ms() - 1), Some("alpha"), "web-p1", "31110", 10, "New alert", "/api/new", "3.3.3.3", "500", "curl", "Server error"),
+            make_hit(
+                "m-1",
+                &format_ms_iso(now_val - 40_000),
+                Some("alpha"),
+                "web-p1",
+                "31106",
+                12,
+                "Old",
+                "/.env",
+                "1.1.1.1",
+                "404",
+                "curl",
+                "/.env",
+            ),
+            make_hit(
+                "m-new",
+                &format_ms_iso(now_ms() - 1),
+                Some("alpha"),
+                "web-p1",
+                "31110",
+                10,
+                "New alert",
+                "/api/new",
+                "3.3.3.3",
+                "500",
+                "curl",
+                "Server error",
+            ),
         ])
         .await;
 
@@ -1037,9 +1143,48 @@ async fn scenario_09_10_11_12_burst_split_remove_dismiss_purge_and_abort() {
             "burst log",
         ));
     }
-    hits.push(make_hit("split-a", &format_ms_iso(now_val - 5_000), Some("beta"), "w1", "5555", 10, "Split rule", "/app/x", "9.9.9.1", "403", "UA", "log a"));
-    hits.push(make_hit("split-b", &format_ms_iso(now_val - 4_000), Some("beta"), "w1", "5555", 10, "Split rule", "/app/x", "9.9.9.2", "403", "UA", "log b"));
-    hits.push(make_hit("split-c", &format_ms_iso(now_val - 3_000), Some("beta"), "w1", "5555", 10, "Split rule", "/app/x", "9.9.9.3", "403", "UA", "log c"));
+    hits.push(make_hit(
+        "split-a",
+        &format_ms_iso(now_val - 5_000),
+        Some("beta"),
+        "w1",
+        "5555",
+        10,
+        "Split rule",
+        "/app/x",
+        "9.9.9.1",
+        "403",
+        "UA",
+        "log a",
+    ));
+    hits.push(make_hit(
+        "split-b",
+        &format_ms_iso(now_val - 4_000),
+        Some("beta"),
+        "w1",
+        "5555",
+        10,
+        "Split rule",
+        "/app/x",
+        "9.9.9.2",
+        "403",
+        "UA",
+        "log b",
+    ));
+    hits.push(make_hit(
+        "split-c",
+        &format_ms_iso(now_val - 3_000),
+        Some("beta"),
+        "w1",
+        "5555",
+        10,
+        "Split rule",
+        "/app/x",
+        "9.9.9.3",
+        "403",
+        "UA",
+        "log c",
+    ));
     wazuh.set_hits(hits).await;
 
     let app = create_with_data_dir(&dir.path, &[]);
@@ -1057,10 +1202,7 @@ async fn scenario_09_10_11_12_burst_split_remove_dismiss_purge_and_abort() {
     assert_eq!(groups.len(), 17);
     assert!(ollama.requests.lock().await.len() >= 3);
 
-    let split_target = groups
-        .iter()
-        .find(|g| g["tenant_mapped"] == "beta")
-        .unwrap()["group_id"]
+    let split_target = groups.iter().find(|g| g["tenant_mapped"] == "beta").unwrap()["group_id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -1154,9 +1296,48 @@ async fn scenario_13_14_isolated_batch24h_pull_and_extended_live_ranges() {
     let now_val = now_ms();
     wazuh
         .set_hits(vec![
-            make_hit("b24-1", &format_ms_iso(now_val - 2 * 3_600_000), Some("alpha"), "p1", "31106", 12, "Env scan", "/.env", "8.8.8.8", "404", "l9scan", "/.env"),
-            make_hit("b24-2", &format_ms_iso(now_val - 3 * 3_600_000), Some("alpha"), "p2", "31106", 12, "Env scan", "/.env", "8.8.8.9", "404", "l9scan", "/.env"),
-            make_hit("old-5d", &format_ms_iso(now_val - 5 * 24 * 3_600_000), Some("alpha"), "p3", "31101", 8, "Old 5d", "/apps/form", "8.8.8.10", "404", "UA", "old"),
+            make_hit(
+                "b24-1",
+                &format_ms_iso(now_val - 2 * 3_600_000),
+                Some("alpha"),
+                "p1",
+                "31106",
+                12,
+                "Env scan",
+                "/.env",
+                "8.8.8.8",
+                "404",
+                "l9scan",
+                "/.env",
+            ),
+            make_hit(
+                "b24-2",
+                &format_ms_iso(now_val - 3 * 3_600_000),
+                Some("alpha"),
+                "p2",
+                "31106",
+                12,
+                "Env scan",
+                "/.env",
+                "8.8.8.9",
+                "404",
+                "l9scan",
+                "/.env",
+            ),
+            make_hit(
+                "old-5d",
+                &format_ms_iso(now_val - 5 * 24 * 3_600_000),
+                Some("alpha"),
+                "p3",
+                "31101",
+                8,
+                "Old 5d",
+                "/apps/form",
+                "8.8.8.10",
+                "404",
+                "UA",
+                "old",
+            ),
         ])
         .await;
 
@@ -1194,19 +1375,14 @@ async fn scenario_13_14_isolated_batch24h_pull_and_extended_live_ranges() {
         .json(json!({ "groupId": b24_gid, "workspace": "soc" }))
         .await
         .assert_ok();
-    app.post("/api/triage/batch24h/clear")
-        .json(json!({}))
-        .await
-        .assert_ok();
+    app.post("/api/triage/batch24h/clear").json(json!({})).await.assert_ok();
 
     // 14. Live Feed extended ranges: 7d includes 5d old alert; invalid custom from -> 400
     let live_7d = app.get("/api/triage/live?range=7d").await;
     live_7d.assert_ok();
     assert_eq!(live_7d.json()["displayedCount"], 3);
 
-    app.get("/api/triage/live?from=not-a-date")
-        .await
-        .assert_bad_request();
+    app.get("/api/triage/live?from=not-a-date").await.assert_bad_request();
 }
 
 #[laravel::test]
@@ -1218,8 +1394,34 @@ async fn scenario_15_16_17_exclusions_wildcard_suggest_ai_suggest_and_stats() {
     let now_val = now_ms();
     wazuh
         .set_hits(vec![
-            make_hit("ex-1", &format_ms_iso(now_val - 20_000), Some("alpha"), "p1", "31101", 8, "Heartbeat", "/apps/v1/heartbeat", "10.9.9.1", "404", "MonitorBot", "/apps/v1/heartbeat"),
-            make_hit("ex-2", &format_ms_iso(now_val - 15_000), Some("alpha"), "p1", "31106", 12, "Real attack", "/.env", "45.9.9.1", "404", "sqlmap", "/.env"),
+            make_hit(
+                "ex-1",
+                &format_ms_iso(now_val - 20_000),
+                Some("alpha"),
+                "p1",
+                "31101",
+                8,
+                "Heartbeat",
+                "/apps/v1/heartbeat",
+                "10.9.9.1",
+                "404",
+                "MonitorBot",
+                "/apps/v1/heartbeat",
+            ),
+            make_hit(
+                "ex-2",
+                &format_ms_iso(now_val - 15_000),
+                Some("alpha"),
+                "p1",
+                "31106",
+                12,
+                "Real attack",
+                "/.env",
+                "45.9.9.1",
+                "404",
+                "sqlmap",
+                "/.env",
+            ),
         ])
         .await;
 
@@ -1235,10 +1437,7 @@ async fn scenario_15_16_17_exclusions_wildcard_suggest_ai_suggest_and_stats() {
         .as_array()
         .unwrap()
         .clone();
-    let hb_gid = groups
-        .iter()
-        .find(|g| g["alerts"][0]["alert_id"] == "ex-1")
-        .unwrap()["group_id"]
+    let hb_gid = groups.iter().find(|g| g["alerts"][0]["alert_id"] == "ex-1").unwrap()["group_id"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -1377,9 +1576,7 @@ async fn scenario_18_19_salvage_schema_fallback_and_custom_ollama_params() {
 
     // 18b. Strict schema truncated -> automatic fallback to format: "json" -> 0 unanalyzed
     app.post("/api/triage/purge").json(json!({})).await.assert_ok();
-    ollama
-        .set_behavior(OllamaBehavior::StrictSchemaTruncatedThenJson)
-        .await;
+    ollama.set_behavior(OllamaBehavior::StrictSchemaTruncatedThenJson).await;
     let p2 = app
         .post("/api/triage/worker")
         .json(json!({ "action": "poll_now", "range": "1h" }))
@@ -1405,9 +1602,20 @@ async fn scenario_21_22_23_24_toggles_reanalyze_catchup_resilience_and_diptera_c
 
     let now_val = now_ms();
     wazuh
-        .set_hits(vec![
-            make_hit("tg-1", &format_ms_iso(now_val - 20_000), Some("alpha"), "p1", "31106", 12, "Attack", "/.env", "5.5.5.1", "404", "sqlmap", "/.env"),
-        ])
+        .set_hits(vec![make_hit(
+            "tg-1",
+            &format_ms_iso(now_val - 20_000),
+            Some("alpha"),
+            "p1",
+            "31106",
+            12,
+            "Attack",
+            "/.env",
+            "5.5.5.1",
+            "404",
+            "sqlmap",
+            "/.env",
+        )])
         .await;
 
     // 21. AI OFF toggle queues items as unanalyzed without calling Ollama
@@ -1480,8 +1688,34 @@ async fn scenario_21_22_23_24_toggles_reanalyze_catchup_resilience_and_diptera_c
     app.post("/api/triage/purge").json(json!({})).await.assert_ok();
     wazuh
         .set_hits(vec![
-            make_hit("ok-sib", &format_ms_iso(now_val - 15_000), Some("alpha"), "p1", "31106", 12, "Attack", "/.env", "7.7.7.1", "404", "sqlmap", "/.env"),
-            make_hit("bad-sib", &format_ms_iso(now_val - 10_000), Some("alpha"), "p1", "31199", 10, "Poison", "/poison-token", "7.7.7.2", "500", "UA", "poison"),
+            make_hit(
+                "ok-sib",
+                &format_ms_iso(now_val - 15_000),
+                Some("alpha"),
+                "p1",
+                "31106",
+                12,
+                "Attack",
+                "/.env",
+                "7.7.7.1",
+                "404",
+                "sqlmap",
+                "/.env",
+            ),
+            make_hit(
+                "bad-sib",
+                &format_ms_iso(now_val - 10_000),
+                Some("alpha"),
+                "p1",
+                "31199",
+                10,
+                "Poison",
+                "/poison-token",
+                "7.7.7.2",
+                "500",
+                "UA",
+                "poison",
+            ),
         ])
         .await;
     ollama
@@ -1574,10 +1808,7 @@ async fn scenario_25_resolve_tenants_from_wazuh_and_reassign_groups() {
         ])
         .await;
 
-    let res = app
-        .post("/api/triage/resolve-tenants")
-        .json(json!({}))
-        .await;
+    let res = app.post("/api/triage/resolve-tenants").json(json!({})).await;
     res.assert_ok();
     let j = res.json();
     assert_eq!(j["ok"], true);
@@ -1743,11 +1974,24 @@ async fn scenario_26_ip_intel_config_ai_triage_exclusion_guard_and_handoff() {
     // Verify Ollama micro-batch prompt received ip_intel enrichment
     let recorded_reqs = ollama.requests.lock().await.clone();
     assert!(!recorded_reqs.is_empty());
-    let prompt_str = recorded_reqs.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+    let prompt_str = recorded_reqs
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(prompt_str.contains("ip_intel"), "prompt missing ip_intel: {prompt_str}");
-    assert!(prompt_str.contains("EvilVPS Hosting"), "prompt missing ISP: {prompt_str}");
-    assert!(prompt_str.contains("203.0.113.0/24"), "prompt missing subnet24: {prompt_str}");
-    assert!(prompt_str.contains("critical_outcome"), "prompt missing critical_outcome: {prompt_str}");
+    assert!(
+        prompt_str.contains("EvilVPS Hosting"),
+        "prompt missing ISP: {prompt_str}"
+    );
+    assert!(
+        prompt_str.contains("203.0.113.0/24"),
+        "prompt missing subnet24: {prompt_str}"
+    );
+    assert!(
+        prompt_str.contains("critical_outcome"),
+        "prompt missing critical_outcome: {prompt_str}"
+    );
 
     // Verify queue group stores ip_intel and uncached IP failed open cleanly
     let q_res = app.get("/api/triage/queue").await;
@@ -1756,7 +2000,13 @@ async fn scenario_26_ip_intel_config_ai_triage_exclusion_guard_and_handoff() {
     assert_eq!(groups.len(), 2);
     let malicious_grp = groups
         .iter()
-        .find(|g| g["source_ips"].as_array().unwrap().iter().any(|ip| ip == "203.0.113.45"))
+        .find(|g| {
+            g["source_ips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|ip| ip == "203.0.113.45")
+        })
         .expect("missing malicious group");
     assert_eq!(malicious_grp["ip_intel"][0]["isp"], "EvilVPS Hosting");
     assert_eq!(malicious_grp["ip_intel"][0]["verdict"], "Malicious");
@@ -1792,10 +2042,15 @@ async fn scenario_26_ip_intel_config_ai_triage_exclusion_guard_and_handoff() {
     ex_sug.assert_ok();
     let sug_reqs = ollama.requests.lock().await.clone();
     let sug_prompt = sug_reqs[0].to_string();
-    assert!(sug_prompt.contains("EvilVPS Hosting"), "exclusion prompt missing IP Intel: {sug_prompt}");
+    assert!(
+        sug_prompt.contains("EvilVPS Hosting"),
+        "exclusion prompt missing IP Intel: {sug_prompt}"
+    );
     let rules = ex_sug.json()["rules"].as_array().unwrap().clone();
     assert!(
-        !rules.iter().any(|r| r["target"] == "src_ip" && r["pattern"] == "203.0.113.45"),
+        !rules
+            .iter()
+            .any(|r| r["target"] == "src_ip" && r["pattern"] == "203.0.113.45"),
         "risky src_ip exclusion rule was not dropped: {rules:?}"
     );
     let path_rule = rules.iter().find(|r| r["target"] == "path").expect("missing path rule");
@@ -1805,7 +2060,10 @@ async fn scenario_26_ip_intel_config_ai_triage_exclusion_guard_and_handoff() {
         .iter()
         .filter_map(|v| v.as_str().map(ToOwned::to_owned))
         .collect();
-    assert!(!src_ips.contains(&"203.0.113.45".to_owned()), "risky IP remained in srcIps: {src_ips:?}");
+    assert!(
+        !src_ips.contains(&"203.0.113.45".to_owned()),
+        "risky IP remained in srcIps: {src_ips:?}"
+    );
     assert!(src_ips.contains(&"10.0.0.1".to_owned()));
     assert!(ex_sug.json()["reasoning"].as_str().unwrap().contains("IP Intel Guard"));
 
@@ -1844,69 +2102,70 @@ async fn scenario_27_neuropetra_sidecar_http_enrichment() {
 
     let recorded_sidecar_queries: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let queries_ref = Arc::clone(&recorded_sidecar_queries);
-    let sidecar_router = Router::new().route(
-        "/ip-intel",
-        get(
-            |State(queries): State<Arc<Mutex<Vec<String>>>>,
-             Query(params): Query<std::collections::HashMap<String, String>>| async move {
-                let ips_param = params.get("ips").cloned().unwrap_or_default();
-                queries.lock().await.push(ips_param.clone());
-                let requested: Vec<String> = ips_param
-                    .split(',')
-                    .map(|s| s.trim().to_owned())
-                    .filter(|s| !s.is_empty())
-                    .collect();
+    let sidecar_router = Router::new()
+        .route(
+            "/ip-intel",
+            get(
+                |State(queries): State<Arc<Mutex<Vec<String>>>>,
+                 Query(params): Query<std::collections::HashMap<String, String>>| async move {
+                    let ips_param = params.get("ips").cloned().unwrap_or_default();
+                    queries.lock().await.push(ips_param.clone());
+                    let requested: Vec<String> = ips_param
+                        .split(',')
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty())
+                        .collect();
 
-                let mut cached = serde_json::Map::new();
-                for ip in requested {
-                    if ip == "203.0.113.55" {
-                        cached.insert(
-                            ip,
-                            json!({
-                                "reputation_source": "abuseipdb",
-                                "abuse_score": 90,
-                                "country_code": "RU",
-                                "isp": "BadHost",
-                                "geo_json": { "countryCode": "RU", "isp": "BadHost", "as": "AS64555 BadHost" },
-                                "total_alert_count": 30,
-                                "attack_types": ["sql_injection"]
-                            }),
-                        );
-                    } else if ip == "198.51.100.22" {
-                        cached.insert(
-                            ip,
-                            json!({
-                                "reputation_source": "virustotal",
-                                "isp": "Pending batch query",
-                                "reputation_json": {
-                                    "attributes": {
-                                        "last_analysis_stats": { "malicious": 6 }
+                    let mut cached = serde_json::Map::new();
+                    for ip in requested {
+                        if ip == "203.0.113.55" {
+                            cached.insert(
+                                ip,
+                                json!({
+                                    "reputation_source": "abuseipdb",
+                                    "abuse_score": 90,
+                                    "country_code": "RU",
+                                    "isp": "BadHost",
+                                    "geo_json": { "countryCode": "RU", "isp": "BadHost", "as": "AS64555 BadHost" },
+                                    "total_alert_count": 30,
+                                    "attack_types": ["sql_injection"]
+                                }),
+                            );
+                        } else if ip == "198.51.100.22" {
+                            cached.insert(
+                                ip,
+                                json!({
+                                    "reputation_source": "virustotal",
+                                    "isp": "Pending batch query",
+                                    "reputation_json": {
+                                        "attributes": {
+                                            "last_analysis_stats": { "malicious": 6 }
+                                        }
                                     }
-                                }
-                            }),
-                        );
-                    } else if ip == "104.16.10.10" {
-                        cached.insert(
-                            ip,
-                            json!({
-                                "reputation_source": "cdn_edge",
-                                "isp": "Cloudflare, Inc.",
-                                "geo_json": { "isp": "Cloudflare, Inc.", "as": "AS13335 Cloudflare, Inc." }
-                            }),
-                        );
+                                }),
+                            );
+                        } else if ip == "104.16.10.10" {
+                            cached.insert(
+                                ip,
+                                json!({
+                                    "reputation_source": "cdn_edge",
+                                    "isp": "Cloudflare, Inc.",
+                                    "geo_json": { "isp": "Cloudflare, Inc.", "as": "AS13335 Cloudflare, Inc." }
+                                }),
+                            );
+                        }
                     }
-                }
 
-                (
-                    StatusCode::OK,
-                    AxumJson(json!({
-                        "status": "ok",
-                        "connected": true,
-                        "cached": cached
-                    })),
-                )
-            },
-        ),
+                    (
+                        StatusCode::OK,
+                        AxumJson(json!({
+                            "status": "ok",
+                            "connected": true,
+                            "cached": cached
+                        })),
+                    )
+                },
+            ),
         )
         .with_state(queries_ref);
 
@@ -2021,7 +2280,10 @@ async fn scenario_27_neuropetra_sidecar_http_enrichment() {
     assert!(sidecar_calls.contains("203.0.113.55"));
     assert!(sidecar_calls.contains("198.51.100.22"));
     assert!(sidecar_calls.contains("104.16.10.10"));
-    assert!(!sidecar_calls.contains("10.10.1.5"), "private IP was queried: {sidecar_calls}");
+    assert!(
+        !sidecar_calls.contains("10.10.1.5"),
+        "private IP was queried: {sidecar_calls}"
+    );
 
     // Verify Ollama prompt got enriched Neuropetra intel
     let prompt_str = ollama
@@ -2036,10 +2298,22 @@ async fn scenario_27_neuropetra_sidecar_http_enrichment() {
         })
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(prompt_str.contains("BadHost"), "missing BadHost in prompt: {prompt_str}");
-    assert!(prompt_str.contains("AS64555"), "missing AS64555 in prompt: {prompt_str}");
-    assert!(prompt_str.contains("\"vt_malicious\":6"), "missing nested VT count: {prompt_str}");
-    assert!(prompt_str.contains("\"reputation_source\":\"virustotal\""), "missing reputation_source: {prompt_str}");
+    assert!(
+        prompt_str.contains("BadHost"),
+        "missing BadHost in prompt: {prompt_str}"
+    );
+    assert!(
+        prompt_str.contains("AS64555"),
+        "missing AS64555 in prompt: {prompt_str}"
+    );
+    assert!(
+        prompt_str.contains("\"vt_malicious\":6"),
+        "missing nested VT count: {prompt_str}"
+    );
+    assert!(
+        prompt_str.contains("\"reputation_source\":\"virustotal\""),
+        "missing reputation_source: {prompt_str}"
+    );
 
     let q_res = app.get("/api/triage/queue").await;
     q_res.assert_ok();
@@ -2047,22 +2321,43 @@ async fn scenario_27_neuropetra_sidecar_http_enrichment() {
 
     let vt_grp = groups
         .iter()
-        .find(|g| g["source_ips"].as_array().unwrap().iter().any(|ip| ip == "198.51.100.22"))
+        .find(|g| {
+            g["source_ips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|ip| ip == "198.51.100.22")
+        })
         .expect("missing VT group");
-    assert!(vt_grp["ip_intel"][0].get("isp").is_none(), "placeholder ISP was not stripped");
+    assert!(
+        vt_grp["ip_intel"][0].get("isp").is_none(),
+        "placeholder ISP was not stripped"
+    );
     assert_eq!(vt_grp["ip_intel"][0]["vtMalicious"], 6);
     assert_eq!(vt_grp["ip_intel"][0]["reputationSource"], "virustotal");
 
     let cdn_grp = groups
         .iter()
-        .find(|g| g["source_ips"].as_array().unwrap().iter().any(|ip| ip == "104.16.10.10"))
+        .find(|g| {
+            g["source_ips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|ip| ip == "104.16.10.10")
+        })
         .expect("missing CDN group");
     assert_eq!(cdn_grp["ip_intel"][0]["verdict"], "CDN Edge");
     assert_eq!(cdn_grp["ip_intel"][0]["compositeScore"], 0);
 
     let bad_grp = groups
         .iter()
-        .find(|g| g["source_ips"].as_array().unwrap().iter().any(|ip| ip == "203.0.113.55"))
+        .find(|g| {
+            g["source_ips"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|ip| ip == "203.0.113.55")
+        })
         .expect("missing BadHost group");
     let bad_gid = bad_grp["group_id"].as_str().unwrap().to_owned();
 
@@ -2253,8 +2548,8 @@ async fn scenario_29_config_persistence_no_cache_and_live_model_reload() {
     assert_eq!(cfg_get.json()["config"]["wazuh"]["defaultFetchSize"], 0);
 
     // Check disk persistence in triage_config.json
-    let disk_raw = std::fs::read_to_string(dir.path.join("triage_config.json"))
-        .expect("triage_config.json should exist on disk");
+    let disk_raw =
+        std::fs::read_to_string(dir.path.join("triage_config.json")).expect("triage_config.json should exist on disk");
     let disk_json: Value = serde_json::from_str(&disk_raw).unwrap();
     assert_eq!(disk_json["ollama"]["model"], initial_model);
 
@@ -2340,10 +2635,7 @@ async fn scenario_29_config_persistence_no_cache_and_live_model_reload() {
 
     let queue_res = app.get("/api/triage/queue").await;
     queue_res.assert_ok();
-    assert_eq!(
-        queue_res.json()["workerStatus"]["aiModel"],
-        switched_model
-    );
+    assert_eq!(queue_res.json()["workerStatus"]["aiModel"], switched_model);
 }
 
 #[laravel::test]
@@ -2484,11 +2776,19 @@ async fn scenario_31_incident_correlation_agent_flooding_and_encrypted_config() 
     {
         use std::os::unix::fs::PermissionsExt;
         let cfg_mode = std::fs::metadata(&disk_cfg_path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(cfg_mode & 0o077, 0, "triage_config.json must not be group/world accessible");
+        assert_eq!(
+            cfg_mode & 0o077,
+            0,
+            "triage_config.json must not be group/world accessible"
+        );
         let key_path = dir.path.join(".hymenoptera_config.key");
         if key_path.exists() {
             let key_mode = std::fs::metadata(&key_path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(key_mode & 0o077, 0, ".hymenoptera_config.key must not be group/world accessible");
+            assert_eq!(
+                key_mode & 0o077,
+                0,
+                ".hymenoptera_config.key must not be group/world accessible"
+            );
         }
     }
 
@@ -2587,7 +2887,10 @@ async fn scenario_31_incident_correlation_agent_flooding_and_encrypted_config() 
         tenant_mapped: "alpha".into(),
         max_rule_level: 7,
         severity_label: "Medium".into(),
-        agents: vec![AgentRef { id: "01".into(), name: "web-01".into() }],
+        agents: vec![AgentRef {
+            id: "01".into(),
+            name: "web-01".into(),
+        }],
         agent_name: "web-01".into(),
         source_ips: vec!["203.0.113.5".into()],
         rule_ids: vec!["31101".into()],
@@ -2623,7 +2926,10 @@ async fn scenario_31_incident_correlation_agent_flooding_and_encrypted_config() 
         tenant_mapped: "alpha".into(),
         max_rule_level: 12,
         severity_label: "High".into(),
-        agents: vec![AgentRef { id: "01".into(), name: "web-01".into() }],
+        agents: vec![AgentRef {
+            id: "01".into(),
+            name: "web-01".into(),
+        }],
         agent_name: "web-01".into(),
         source_ips: vec!["203.0.113.5".into()],
         rule_ids: vec!["31103".into()],
@@ -2862,9 +3168,7 @@ async fn scenario_32_ai_evaluations_scoring_model_comparison_and_correction() {
     assert_eq!(rel_list.json()["summary"]["totalEvaluated"], 3);
 
     let del_id = rel_list.json()["items"][0]["id"].as_str().unwrap().to_owned();
-    let del_res = reloaded
-        .delete(format!("/api/triage/evaluations/{del_id}"))
-        .await;
+    let del_res = reloaded.delete(format!("/api/triage/evaluations/{del_id}")).await;
     del_res.assert_ok();
     assert_eq!(del_res.json()["evaluations"]["summary"]["totalEvaluated"], 2);
 }
@@ -2917,13 +3221,7 @@ async fn scenario_33_overview_compact_queue_and_lazy_group_detail() {
     assert_eq!(ov_json["batch24hCounts"]["total"], 0);
     assert_eq!(ov_json["historyCount"], 0);
     assert_eq!(ov_json["evaluationsCount"], 0);
-    assert!(
-        ov_json["tenants"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|t| t == "alpha")
-    );
+    assert!(ov_json["tenants"].as_array().unwrap().iter().any(|t| t == "alpha"));
 
     let compact_q = app.get("/api/triage/queue?compact=1").await;
     compact_q.assert_ok();
@@ -2941,9 +3239,7 @@ async fn scenario_33_overview_compact_queue_and_lazy_group_detail() {
     assert_eq!(f_groups.len(), 1);
     assert_eq!(f_groups[0]["alerts"].as_array().unwrap().len(), 1);
 
-    let detail = app
-        .get(format!("/api/triage/groups/{gid}?source=queue"))
-        .await;
+    let detail = app.get(format!("/api/triage/groups/{gid}?source=queue")).await;
     detail.assert_ok();
     let d_json = detail.json();
     assert_eq!(d_json["ok"], true);
@@ -3005,9 +3301,7 @@ async fn scenario_34_cancel_active_ai_triage_poll_and_reanalyze() {
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        app.post("/api/triage/worker")
-            .json(json!({ "action": "cancel" }))
-            .await
+        app.post("/api/triage/worker").json(json!({ "action": "cancel" })).await
     };
 
     let (poll_res, cancel_res) = tokio::join!(poll_fut, cancel_fut);
@@ -3036,10 +3330,7 @@ async fn scenario_34_cancel_active_ai_triage_poll_and_reanalyze() {
     assert!(q_after_poll.json()["groups"].as_array().unwrap().is_empty());
 
     // Cancel while idle should succeed cleanly with wasRunning: false
-    let idle_cancel = app
-        .post("/api/triage/worker")
-        .json(json!({ "action": "cancel" }))
-        .await;
+    let idle_cancel = app.post("/api/triage/worker").json(json!({ "action": "cancel" })).await;
     idle_cancel.assert_ok();
     assert_eq!(idle_cancel.json()["cancelled"], true);
     assert_eq!(idle_cancel.json()["wasRunning"], false);
@@ -3067,9 +3358,7 @@ async fn scenario_34_cancel_active_ai_triage_poll_and_reanalyze() {
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
-        app.post("/api/triage/worker")
-            .json(json!({ "action": "cancel" }))
-            .await
+        app.post("/api/triage/worker").json(json!({ "action": "cancel" })).await
     };
     let (re_res, cancel_re_res) = tokio::join!(reanalyze_fut, cancel_re_fut);
     cancel_re_res.assert_ok();
@@ -3141,14 +3430,7 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
         ip_keys: HashSet::new(),
         sample_keys: HashSet::new(),
     };
-    let spike = check_frequency_spike(
-        Some(&daily_counts),
-        "alpha",
-        "31108",
-        &cand_spike,
-        "2026-12-07",
-        3.0,
-    );
+    let spike = check_frequency_spike(Some(&daily_counts), "alpha", "31108", &cand_spike, "2026-12-07", 3.0);
     assert!(spike.is_some(), "7 hits vs avg 2.0 (> 3.0x) must trigger spike");
 
     // 2. Spin up mock MISP server
@@ -3165,11 +3447,7 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
         .route(
             "/attributes/restSearch",
             post(|AxumJson(body): AxumJson<Value>| async move {
-                let vals = body
-                    .get("value")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
+                let vals = body.get("value").and_then(Value::as_array).cloned().unwrap_or_default();
                 let mut attrs = Vec::new();
                 for v in vals {
                     if v.as_str() == Some("45.88.1.9") {
@@ -3181,10 +3459,7 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
                         }));
                     }
                 }
-                (
-                    StatusCode::OK,
-                    AxumJson(json!({ "response": { "Attribute": attrs } })),
-                )
+                (StatusCode::OK, AxumJson(json!({ "response": { "Attribute": attrs } })))
             }),
         );
     let misp_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -3233,10 +3508,7 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
     assert!(!disk_cfg.contains("secret-misp-key-123"));
     assert!(disk_cfg.contains("enc:v1:"));
 
-    let misp_test = app
-        .post("/api/triage/test-misp")
-        .json(json!({}))
-        .await;
+    let misp_test = app.post("/api/triage/test-misp").json(json!({})).await;
     misp_test.assert_ok();
     assert_eq!(misp_test.json()["ok"], true);
     assert_eq!(misp_test.json()["version"], "2.4.192");
@@ -3316,10 +3588,20 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
     assert_eq!(pj["embeddingDedupSaved"], 1);
 
     let reqs = ollama.requests.lock().await;
-    assert_eq!(reqs.len(), 1, "Only 1 deduplicated grey-zone batch must reach Ollama /api/chat");
+    assert_eq!(
+        reqs.len(),
+        1,
+        "Only 1 deduplicated grey-zone batch must reach Ollama /api/chat"
+    );
     let chat_req_str = reqs[0].to_string();
-    assert!(chat_req_str.contains("pre_score"), "Grey-zone Ollama payload must include pre_score");
-    assert!(chat_req_str.contains("score_signals"), "Grey-zone Ollama payload must include score_signals");
+    assert!(
+        chat_req_str.contains("pre_score"),
+        "Grey-zone Ollama payload must include pre_score"
+    );
+    assert!(
+        chat_req_str.contains("score_signals"),
+        "Grey-zone Ollama payload must include score_signals"
+    );
     drop(reqs);
 
     let stats_res = app.get("/api/triage/stats").await;
@@ -3336,9 +3618,7 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
     assert!(dropped_entries[0].get("sampleAlerts").is_none());
 
     let drop_key = dropped_entries[0]["key"].as_str().unwrap();
-    let drop_detail = app
-        .get(format!("/api/triage/prescoring/dropped?key={drop_key}"))
-        .await;
+    let drop_detail = app.get(format!("/api/triage/prescoring/dropped?key={drop_key}")).await;
     drop_detail.assert_ok();
     let ddj = drop_detail.json();
     assert_eq!(ddj["ok"], true);
@@ -3359,24 +3639,17 @@ async fn scenario_35_playbook2_prescoring_misp_embedding_dedup_and_recall() {
     assert!(dedup_entries[0].get("sampleAlerts").is_none());
 
     let dedup_key = dedup_entries[0]["key"].as_str().unwrap();
-    let dedup_detail = app
-        .get(format!("/api/triage/prescoring/dedup?key={dedup_key}"))
-        .await;
+    let dedup_detail = app.get(format!("/api/triage/prescoring/dedup?key={dedup_key}")).await;
     dedup_detail.assert_ok();
     let dded = dedup_detail.json();
     assert_eq!(dded["ok"], true);
     let dded_alerts = dded["alerts"].as_array().unwrap();
     assert_eq!(dded_alerts.len(), 2);
-    let dded_ids: Vec<&str> = dded_alerts
-        .iter()
-        .filter_map(|a| a["alert_id"].as_str())
-        .collect();
+    let dded_ids: Vec<&str> = dded_alerts.iter().filter_map(|a| a["alert_id"].as_str()).collect();
     assert!(dded_ids.contains(&"sc35-grey-2"));
     assert!(dded_ids.contains(&"sc35-grey-1"));
 
-    let missing_dedup = app
-        .get("/api/triage/prescoring/dedup?key=nonexistent")
-        .await;
+    let missing_dedup = app.get("/api/triage/prescoring/dedup?key=nonexistent").await;
     assert_eq!(missing_dedup.status().as_u16(), 404);
 
     let q_res = app.get("/api/triage/queue").await;
@@ -3445,11 +3718,7 @@ async fn scenario_36_neuropetra_ip_risk_score_prescoring_replaces_misp() {
             |Query(params): Query<std::collections::HashMap<String, String>>| async move {
                 let ips_param = params.get("ips").cloned().unwrap_or_default();
                 let mut cached = serde_json::Map::new();
-                for ip in ips_param
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
+                for ip in ips_param.split(',').map(str::trim).filter(|s| !s.is_empty()) {
                     if ip == "203.0.113.88" {
                         cached.insert(
                             ip.to_owned(),
@@ -3596,7 +3865,11 @@ async fn scenario_36_neuropetra_ip_risk_score_prescoring_replaces_misp() {
     assert_eq!(pj["preDroppedCount"], 1);
 
     let reqs = ollama.requests.lock().await;
-    assert_eq!(reqs.len(), 1, "Only the Suspicious grey-zone IP alert should reach Ollama");
+    assert_eq!(
+        reqs.len(),
+        1,
+        "Only the Suspicious grey-zone IP alert should reach Ollama"
+    );
     let chat_req_str = reqs[0].to_string();
     assert!(chat_req_str.contains("ip_intel_suspicious"));
     drop(reqs);
@@ -3675,11 +3948,7 @@ async fn scenario_37_lane_routing_aggregation_correlations_and_daily_stats() {
                         .map(|c| {
                             let cid = c["candidate_id"].as_str().unwrap_or("c1");
                             let jalur = c["jalur"].as_i64().unwrap_or(4);
-                            let verdict = if jalur == 1 {
-                                "FALSE_POSITIVE"
-                            } else {
-                                "NEEDS_REVIEW"
-                            };
+                            let verdict = if jalur == 1 { "FALSE_POSITIVE" } else { "NEEDS_REVIEW" };
                             json!({
                                 "candidate_id": cid,
                                 "verdict": verdict,
@@ -3709,21 +3978,14 @@ async fn scenario_37_lane_routing_aggregation_correlations_and_daily_stats() {
             |Query(params): Query<std::collections::HashMap<String, String>>| async move {
                 let ips_param = params.get("ips").cloned().unwrap_or_default();
                 let mut cached = serde_json::Map::new();
-                for ip in ips_param
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
+                for ip in ips_param.split(',').map(str::trim).filter(|s| !s.is_empty()) {
                     if ip == "203.0.113.77" {
                         cached.insert(
                             ip.to_owned(),
                             json!({ "risk_score": 85, "abuse_score": 90, "country_code": "RU" }),
                         );
                     } else if ip == "198.51.100.55" {
-                        cached.insert(
-                            ip.to_owned(),
-                            json!({ "risk_score": 10, "country_code": "ID" }),
-                        );
+                        cached.insert(ip.to_owned(), json!({ "risk_score": 10, "country_code": "ID" }));
                     }
                 }
                 (
@@ -3774,10 +4036,7 @@ async fn scenario_37_lane_routing_aggregation_correlations_and_daily_stats() {
     assert_eq!(lr_cfg["approvedBy"], "soc-lead");
     assert!(lr_cfg["approvedAt"].as_str().is_some_and(|s| !s.is_empty()));
     // Overrides saved in POST /api/triage/config take effect cleanly (not hardcoded)
-    assert_eq!(
-        lr_cfg["officialNoiseRuleIds"],
-        json!(["31533", "2902", "23506"])
-    );
+    assert_eq!(lr_cfg["officialNoiseRuleIds"], json!(["31533", "2902", "23506"]));
     assert_eq!(lr_cfg["alwaysReportRuleIds"], json!(["100023"]));
 
     // Finalized approver defaults are exposed via GET /api/triage/config (`config.laneRoutingDefaults`)
@@ -3785,11 +4044,7 @@ async fn scenario_37_lane_routing_aggregation_correlations_and_daily_stats() {
     cfg_get.assert_ok();
     let cfg_get_json = cfg_get.json();
     let defs = &cfg_get_json["config"]["laneRoutingDefaults"];
-    let has_id = |arr_key: &str, id: &str| {
-        defs[arr_key]
-            .as_array()
-            .is_some_and(|arr| arr.iter().any(|v| v == id))
-    };
+    let has_id = |arr_key: &str, id: &str| defs[arr_key].as_array().is_some_and(|arr| arr.iter().any(|v| v == id));
     assert!(has_id("divertVulnRuleIds", "23504"));
     assert!(has_id("divertVulnRuleIds", "19004"));
     assert!(!has_id("divertVulnRuleIds", "23506"));
@@ -4206,7 +4461,10 @@ async fn scenario_37_lane_routing_aggregation_correlations_and_daily_stats() {
         .values()
         .filter_map(Value::as_u64)
         .sum();
-    assert_eq!(total_lane_alerts, 17, "Conservation: every level 7+ alert enters exactly one lane");
+    assert_eq!(
+        total_lane_alerts, 17,
+        "Conservation: every level 7+ alert enters exactly one lane"
+    );
     assert_eq!(d0["noiseFilteredAlerts"], 2);
     assert_eq!(d0["autoPassedGroups"], 2);
     assert_eq!(d0["llmEvaluatedGroups"], 4);
@@ -4371,16 +4629,14 @@ async fn scenario_38_ollama_vm_crash_circuit_breaker_and_vram_safety() {
     let pj = poll_res.json();
     let snap = &pj["snapshot"];
     let groups = snap["groups"].as_array().unwrap();
-    assert_eq!(groups.len(), 12, "All 12 candidates must be preserved without data loss");
+    assert_eq!(
+        groups.len(),
+        12,
+        "All 12 candidates must be preserved without data loss"
+    );
 
-    let unanalyzed_cnt = groups
-        .iter()
-        .filter(|g| g["unanalyzed"] == true)
-        .count();
-    let analyzed_cnt = groups
-        .iter()
-        .filter(|g| g["unanalyzed"] == false)
-        .count();
+    let unanalyzed_cnt = groups.iter().filter(|g| g["unanalyzed"] == true).count();
+    let analyzed_cnt = groups.iter().filter(|g| g["unanalyzed"] == false).count();
     assert_eq!(analyzed_cnt, 3, "First batch (3 groups) already analyzed before crash");
     assert_eq!(unanalyzed_cnt, 9, "Remaining 9 groups safely saved as Unanalyzed");
     assert_eq!(snap["unanalyzedCount"], 9);

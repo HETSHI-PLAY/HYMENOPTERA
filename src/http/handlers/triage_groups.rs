@@ -6,9 +6,7 @@ use laravel::routing::Params;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::http::handlers::{
-    app_error_response, json_ok, parse_json_body_as, parse_json_value, parse_query_map,
-};
+use crate::http::handlers::{app_error_response, json_ok, parse_json_body_as, parse_json_value, parse_query_map};
 use crate::services::triage::{IgnoreAndExcludeInput, TriageEngine};
 
 #[derive(Debug, Default, Deserialize)]
@@ -220,14 +218,8 @@ pub async fn purge(engine: Inject<Arc<TriageEngine>>, request: Request) -> Respo
         Ok(v) => v,
         Err(e) => return app_error_response(e),
     };
-    let clear_state = body
-        .get("clearState")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    let include_history = body
-        .get("includeHistory")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let clear_state = body.get("clearState").and_then(Value::as_bool).unwrap_or(true);
+    let include_history = body.get("includeHistory").and_then(Value::as_bool).unwrap_or(false);
     let reset_watermark_to_now = body
         .get("resetWatermarkToNow")
         .and_then(Value::as_bool)

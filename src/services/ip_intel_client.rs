@@ -175,15 +175,8 @@ impl IpIntelClient {
 
         let started = now_ms();
         let timeout_ms = cfg.query_timeout_sec.clamp(1, 30) * 1000;
-        let (_, resp_json, raw_text) = request_json(
-            parsed.as_str(),
-            reqwest::Method::GET,
-            None,
-            true,
-            timeout_ms,
-            None,
-        )
-        .await?;
+        let (_, resp_json, raw_text) =
+            request_json(parsed.as_str(), reqwest::Method::GET, None, true, timeout_ms, None).await?;
 
         let Some(ref json_val) = resp_json else {
             return Err(AppError::bad_request(format!(
@@ -221,11 +214,7 @@ impl IpIntelClient {
         })
     }
 
-    pub async fn lookup_ips(
-        &self,
-        cfg: &IpIntelConfig,
-        ips: &[String],
-    ) -> HashMap<String, IpIntelSummary> {
+    pub async fn lookup_ips(&self, cfg: &IpIntelConfig, ips: &[String]) -> HashMap<String, IpIntelSummary> {
         if !cfg.enabled {
             return HashMap::new();
         }
@@ -288,10 +277,7 @@ impl IpIntelClient {
                             results.insert(ip.clone(), summary.clone());
                         }
                     } else {
-                        cache.insert(
-                            ip.clone(),
-                            (now + miss_ttl_ms, empty_unknown_summary(ip)),
-                        );
+                        cache.insert(ip.clone(), (now + miss_ttl_ms, empty_unknown_summary(ip)));
                     }
                 }
             }
@@ -327,24 +313,15 @@ impl IpIntelClient {
         let mut raw_docs: HashMap<String, Value> = HashMap::new();
 
         for chunk in ips.chunks(SIDECAR_LOOKUP_CHUNK_SIZE) {
-            let mut parsed = url::Url::parse(clean_url)
-                .map_err(|e| format!("URL Neuropetra Sidecar tidak valid: {e}"))?;
+            let mut parsed =
+                url::Url::parse(clean_url).map_err(|e| format!("URL Neuropetra Sidecar tidak valid: {e}"))?;
             let base_path = parsed.path().trim_end_matches('/');
             parsed.set_path(&format!("{base_path}/ip-intel"));
-            parsed
-                .query_pairs_mut()
-                .append_pair("ips", &chunk.join(","));
+            parsed.query_pairs_mut().append_pair("ips", &chunk.join(","));
 
-            let (_, resp_json, _) = request_json(
-                parsed.as_str(),
-                reqwest::Method::GET,
-                None,
-                true,
-                timeout_ms,
-                None,
-            )
-            .await
-            .map_err(|e| e.message)?;
+            let (_, resp_json, _) = request_json(parsed.as_str(), reqwest::Method::GET, None, true, timeout_ms, None)
+                .await
+                .map_err(|e| e.message)?;
 
             if let Some(cached_map) = resp_json
                 .as_ref()
@@ -352,8 +329,7 @@ impl IpIntelClient {
                 .and_then(Value::as_object)
             {
                 for (ip_key, doc) in cached_map {
-                    let norm_key = normalize_lookup_ip(ip_key)
-                        .unwrap_or_else(|| ip_key.trim().to_owned());
+                    let norm_key = normalize_lookup_ip(ip_key).unwrap_or_else(|| ip_key.trim().to_owned());
                     if !norm_key.is_empty() && is_usable_sidecar_cache(doc) {
                         raw_docs.insert(norm_key, doc.clone());
                     }
@@ -382,24 +358,14 @@ impl IpIntelClient {
                 .unwrap_or_default();
             out.insert(
                 ip.clone(),
-                parse_ip_intel_record_with_source(
-                    ip,
-                    Some(doc),
-                    None,
-                    BTreeMap::new(),
-                    related,
-                    "neuropetra_sidecar",
-                ),
+                parse_ip_intel_record_with_source(ip, Some(doc), None, BTreeMap::new(), related, "neuropetra_sidecar"),
             );
         }
 
         Ok(out)
     }
 
-    async fn get_or_init_pool(
-        &self,
-        cfg: &IpIntelConfig,
-    ) -> Result<(PgPool, DetectedSchema), String> {
+    async fn get_or_init_pool(&self, cfg: &IpIntelConfig) -> Result<(PgPool, DetectedSchema), String> {
         let fp = config_fingerprint(cfg);
         {
             let guard = self.pool_state.read().await;
@@ -446,10 +412,7 @@ impl IpIntelClient {
                     .await
                     .map_err(|e| format!("ip_intel_cache query error: {e}"))?;
                 for row in rows {
-                    if let (Ok(k), Ok(v)) = (
-                        row.try_get::<String, _>("ip_key"),
-                        row.try_get::<Value, _>("doc"),
-                    ) {
+                    if let (Ok(k), Ok(v)) = (row.try_get::<String, _>("ip_key"), row.try_get::<Value, _>("doc")) {
                         cache_docs.insert(k.trim().to_owned(), v);
                     }
                 }
@@ -462,10 +425,7 @@ impl IpIntelClient {
                     .await
                     .map_err(|e| format!("ip_intel_reputation query error: {e}"))?;
                 for row in rows {
-                    if let (Ok(k), Ok(v)) = (
-                        row.try_get::<String, _>("ip_key"),
-                        row.try_get::<Value, _>("doc"),
-                    ) {
+                    if let (Ok(k), Ok(v)) = (row.try_get::<String, _>("ip_key"), row.try_get::<Value, _>("doc")) {
                         rep_docs.insert(k.trim().to_owned(), v);
                     }
                 }
@@ -508,10 +468,7 @@ impl IpIntelClient {
                 }
             }
             if !prefix_patterns.is_empty()
-                && let Ok(rows) = sqlx::query(prefix_sql)
-                    .bind(&prefix_patterns)
-                    .fetch_all(&pool)
-                    .await
+                && let Ok(rows) = sqlx::query(prefix_sql).bind(&prefix_patterns).fetch_all(&pool).await
             {
                 for row in rows {
                     if let Ok(found_ip) = row.try_get::<String, _>("ip_key") {
@@ -608,16 +565,8 @@ async fn count_table_rows(pool: &PgPool, sql: &'static str) -> Option<i64> {
     sqlx::query_scalar::<_, i64>(sql).fetch_one(pool).await.ok()
 }
 
-fn static_table_spec(
-    table_name: &'static str,
-    col: &str,
-    data_type: &str,
-    has_outcome: bool,
-) -> Option<TableSpec> {
-    let is_inet = matches!(
-        data_type.trim().to_ascii_lowercase().as_str(),
-        "inet" | "cidr"
-    );
+fn static_table_spec(table_name: &'static str, col: &str, data_type: &str, has_outcome: bool) -> Option<TableSpec> {
+    let is_inet = matches!(data_type.trim().to_ascii_lowercase().as_str(), "inet" | "cidr");
     match (table_name, col, is_inet) {
         ("ip_intel_cache", "ip", true) => Some(TableSpec {
             table_name,
@@ -783,10 +732,7 @@ async fn detect_schema(pool: &PgPool) -> Result<DetectedSchema, String> {
         let tname: String = row.try_get("table_name").unwrap_or_default();
         let cname: String = row.try_get("column_name").unwrap_or_default();
         let dtype: String = row.try_get("data_type").unwrap_or_default();
-        cols_by_table
-            .entry(tname)
-            .or_default()
-            .insert(cname, dtype);
+        cols_by_table.entry(tname).or_default().insert(cname, dtype);
     }
 
     let resolve_spec = |table_name: &'static str| -> Option<TableSpec> {
@@ -882,10 +828,7 @@ pub fn normalize_lookup_ip(raw: &str) -> Option<String> {
         s = host.to_owned();
     }
 
-    if let Some(mapped) = s
-        .strip_prefix("::ffff:")
-        .or_else(|| s.strip_prefix("::FFFF:"))
-    {
+    if let Some(mapped) = s.strip_prefix("::ffff:").or_else(|| s.strip_prefix("::FFFF:")) {
         s = mapped.to_owned();
     }
 
@@ -919,10 +862,7 @@ fn is_usable_sidecar_cache(doc: &Value) -> bool {
     let Some(obj) = doc.as_object() else {
         return false;
     };
-    let isp_raw = obj
-        .get("isp")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+    let isp_raw = obj.get("isp").and_then(Value::as_str).unwrap_or("");
     let geo_isp = obj
         .get("geo_json")
         .or_else(|| obj.get("geoJson"))
@@ -1156,14 +1096,7 @@ pub fn parse_ip_intel_record(
     outcome_counts: BTreeMap<String, i64>,
     related_ips: Vec<String>,
 ) -> IpIntelSummary {
-    parse_ip_intel_record_with_source(
-        ip,
-        cache_doc,
-        rep_doc,
-        outcome_counts,
-        related_ips,
-        "neuropetra_pg",
-    )
+    parse_ip_intel_record_with_source(ip, cache_doc, rep_doc, outcome_counts, related_ips, "neuropetra_pg")
 }
 
 pub fn parse_ip_intel_record_with_source(
@@ -1181,12 +1114,10 @@ pub fn parse_ip_intel_record_with_source(
         r.pointer("/attributes/last_analysis_stats")
             .or_else(|| r.get("last_analysis_stats"))
     });
-    let vt_stats_from_rep = rep_nested
-        .or(rep_doc)
-        .and_then(|r| {
-            r.pointer("/attributes/last_analysis_stats")
-                .or_else(|| r.get("last_analysis_stats"))
-        });
+    let vt_stats_from_rep = rep_nested.or(rep_doc).and_then(|r| {
+        r.pointer("/attributes/last_analysis_stats")
+            .or_else(|| r.get("last_analysis_stats"))
+    });
     let docs = [cache_doc, rep_doc, cache_geo, rep_nested, rep_cache_nested];
 
     let found = cache_doc.is_some() || rep_doc.is_some() || !outcome_counts.is_empty();
@@ -1200,28 +1131,20 @@ pub fn parse_ip_intel_record_with_source(
             "abuseConfidenceScore",
         ],
     );
-    let vt_malicious = pick_i64(
-        &docs,
-        &["vt_malicious", "vtMalicious", "malicious_count"],
-    )
-    .or_else(|| pick_i64(&[vt_stats_from_cache, vt_stats_from_rep], &["malicious"]));
+    let vt_malicious = pick_i64(&docs, &["vt_malicious", "vtMalicious", "malicious_count"])
+        .or_else(|| pick_i64(&[vt_stats_from_cache, vt_stats_from_rep], &["malicious"]));
     let event_total: i64 = outcome_counts.values().sum();
     let total_alert_count = pick_i64(
         &docs,
-        &[
-            "total_alert_count",
-            "totalAlertCount",
-            "alert_count",
-            "event_count",
-        ],
+        &["total_alert_count", "totalAlertCount", "alert_count", "event_count"],
     )
     .unwrap_or(event_total)
     .max(event_total);
 
     let db_has_critical = pick_bool(&docs, &["has_critical_outcome", "hasCriticalOutcome"]);
-    let outcome_has_critical = outcome_counts.iter().any(|(k, v)| {
-        *v > 0 && matches!(k.trim().to_ascii_lowercase().as_str(), "success" | "allowed")
-    });
+    let outcome_has_critical = outcome_counts
+        .iter()
+        .any(|(k, v)| *v > 0 && matches!(k.trim().to_ascii_lowercase().as_str(), "success" | "allowed"));
     let has_critical_outcome = db_has_critical.unwrap_or(false) || outcome_has_critical;
 
     let is_pure_cdn_edge = reputation_source
@@ -1244,10 +1167,7 @@ pub fn parse_ip_intel_record_with_source(
     };
 
     if !is_pure_cdn_edge {
-        if let Some(db_score) = pick_i64(
-            &docs,
-            &["composite_score", "compositeScore", "risk_score", "riskScore"],
-        ) {
+        if let Some(db_score) = pick_i64(&docs, &["composite_score", "compositeScore", "risk_score", "riskScore"]) {
             composite_score = db_score.clamp(0, 100);
             if outcome_has_critical && db_has_critical != Some(true) {
                 composite_score = (composite_score + 35).min(100);
@@ -1270,7 +1190,10 @@ pub fn parse_ip_intel_record_with_source(
 
     let mut merged_related = Vec::new();
     let mut seen_rel = BTreeSet::new();
-    for r in related_ips.into_iter().chain(pick_str_list(&docs, &["related_ips", "relatedIps"])) {
+    for r in related_ips
+        .into_iter()
+        .chain(pick_str_list(&docs, &["related_ips", "relatedIps"]))
+    {
         let t = r.trim();
         if !t.is_empty() && t != ip && seen_rel.insert(t.to_owned()) {
             merged_related.push(t.to_owned());
@@ -1288,19 +1211,13 @@ pub fn parse_ip_intel_record_with_source(
             &docs,
             &["country_code", "countryCode", "country", "country_iso"],
         )),
-        isp: clean_intel_str(pick_str(
-            &docs,
-            &["isp", "isp_name", "org", "organization"],
-        )),
+        isp: clean_intel_str(pick_str(&docs, &["isp", "isp_name", "org", "organization"])),
         asn: clean_intel_str(pick_str(&docs, &["asn", "as_number", "asn_name", "as"])),
         total_alert_count,
         first_seen: pick_str(&docs, &["first_seen", "firstSeen"]),
         last_seen: pick_str(&docs, &["last_seen", "lastSeen"]),
         attack_types: pick_str_list(&docs, &["attack_types", "attackTypes"]),
-        mitre_tactics: pick_str_list(
-            &docs,
-            &["mitre_tactics", "mitreTactics", "mitre", "mitre_techniques"],
-        ),
+        mitre_tactics: pick_str_list(&docs, &["mitre_tactics", "mitreTactics", "mitre", "mitre_techniques"]),
         target_hosts: pick_str_list(&docs, &["target_hosts", "targetHosts"]),
         endpoints_targeted: pick_str_list(&docs, &["endpoints_targeted", "endpointsTargeted"]),
         http_methods_used: pick_str_list(&docs, &["http_methods_used", "httpMethodsUsed"]),
@@ -1309,10 +1226,7 @@ pub fn parse_ip_intel_record_with_source(
         subnet24: pick_str(&docs, &["subnet24"]).or_else(|| compute_subnet24(ip)),
         related_ips: merged_related,
         reputation_source,
-        reputation_checked_at: pick_str(
-            &docs,
-            &["reputation_checked_at", "reputationCheckedAt"],
-        ),
+        reputation_checked_at: pick_str(&docs, &["reputation_checked_at", "reputationCheckedAt"]),
         source: source_label.to_owned(),
     }
 }
@@ -1324,31 +1238,24 @@ pub fn format_ip_intel_handoff_markdown(items: &[IpIntelSummary]) -> Option<Stri
 
     let mut lines = vec![
         "### Ringkasan IP Intel (Local Neuropetra)".to_owned(),
-        "| IP | Verdict | Score | Abuse / VT | CC · ISP · ASN | Alerts | Critical Outcome | Subnet /24 & Related |".to_owned(),
+        "| IP | Verdict | Score | Abuse / VT | CC · ISP · ASN | Alerts | Critical Outcome | Subnet /24 & Related |"
+            .to_owned(),
         "| --- | --- | ---: | --- | --- | ---: | --- | --- |".to_owned(),
     ];
 
     for item in items {
         let abuse_vt = format!(
             "Abuse: {} / VT: {}",
-            item.abuse_score
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "—".into()),
-            item.vt_malicious
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| "—".into())
+            item.abuse_score.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+            item.vt_malicious.map(|v| v.to_string()).unwrap_or_else(|| "—".into())
         );
-        let origin_parts: Vec<String> = [
-            item.country_code.as_deref(),
-            item.isp.as_deref(),
-            item.asn.as_deref(),
-        ]
-        .into_iter()
-        .flatten()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.replace('|', "/"))
-        .collect();
+        let origin_parts: Vec<String> = [item.country_code.as_deref(), item.isp.as_deref(), item.asn.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.replace('|', "/"))
+            .collect();
         let origin = if origin_parts.is_empty() {
             "—".to_owned()
         } else {
@@ -1385,12 +1292,7 @@ pub fn format_ip_intel_handoff_markdown(items: &[IpIntelSummary]) -> Option<Stri
         if !item.attack_types.is_empty() {
             detail.push(format!(
                 "Vektor: {}",
-                item.attack_types
-                    .iter()
-                    .take(5)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                item.attack_types.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
             ));
         }
         if !item.mitre_tactics.is_empty() {
@@ -1408,12 +1310,7 @@ pub fn format_ip_intel_handoff_markdown(items: &[IpIntelSummary]) -> Option<Stri
             detail.push(format!(
                 "Target Hosts ({}): {}",
                 item.target_hosts.len(),
-                item.target_hosts
-                    .iter()
-                    .take(5)
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                item.target_hosts.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
             ));
         }
         if !detail.is_empty() {

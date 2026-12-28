@@ -6,9 +6,7 @@ use laravel::routing::Params;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::http::handlers::{
-    app_error_response, current_user_ref, json_created, json_ok, parse_json_value,
-};
+use crate::http::handlers::{app_error_response, current_user_ref, json_created, json_ok, parse_json_value};
 use crate::services::auth_store::{AuthStore, UpdateUserInput, extract_session_token};
 
 #[derive(Deserialize)]
@@ -36,10 +34,7 @@ pub async fn create(auth: Inject<Arc<AuthStore>>, request: Request) -> Response 
     let password = body.get("password").and_then(Value::as_str).unwrap_or("");
     let role = body.get("role").and_then(Value::as_str);
 
-    match auth
-        .create_user(username, display_name, password, role)
-        .await
-    {
+    match auth.create_user(username, display_name, password, role).await {
         Ok(user) => json_created(json!({
             "ok": true,
             "user": user,
@@ -48,26 +43,16 @@ pub async fn create(auth: Inject<Arc<AuthStore>>, request: Request) -> Response 
     }
 }
 
-pub async fn update(
-    auth: Inject<Arc<AuthStore>>,
-    Params(params): Params<UserIdParam>,
-    request: Request,
-) -> Response {
+pub async fn update(auth: Inject<Arc<AuthStore>>, Params(params): Params<UserIdParam>, request: Request) -> Response {
     let body = match parse_json_value(&request) {
         Ok(v) => v,
         Err(e) => return app_error_response(e),
     };
     let input = UpdateUserInput {
-        display_name: body
-            .get("displayName")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned),
+        display_name: body.get("displayName").and_then(Value::as_str).map(ToOwned::to_owned),
         role: body.get("role").and_then(Value::as_str).map(ToOwned::to_owned),
         is_active: body.get("isActive").and_then(Value::as_bool),
-        password: body
-            .get("password")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned),
+        password: body.get("password").and_then(Value::as_str).map(ToOwned::to_owned),
     };
     let actor = current_user_ref(&request).cloned();
     let token = extract_session_token(request.headers());
@@ -84,11 +69,7 @@ pub async fn update(
     }
 }
 
-pub async fn destroy(
-    auth: Inject<Arc<AuthStore>>,
-    Params(params): Params<UserIdParam>,
-    request: Request,
-) -> Response {
+pub async fn destroy(auth: Inject<Arc<AuthStore>>, Params(params): Params<UserIdParam>, request: Request) -> Response {
     let actor = current_user_ref(&request).cloned();
     match auth.delete_user(&params.id, actor.as_ref()).await {
         Ok(()) => json_ok(json!({ "ok": true })),

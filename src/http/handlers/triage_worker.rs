@@ -6,9 +6,7 @@ use laravel::http::{Request, Response};
 use serde_json::json;
 use tokio::sync::broadcast::error::RecvError;
 
-use crate::http::handlers::{
-    app_error_response, json_ok, parse_json_value, parse_query_map, wants_ssr,
-};
+use crate::http::handlers::{app_error_response, json_ok, parse_json_value, parse_query_map, wants_ssr};
 use crate::services::triage::TriageEngine;
 use crate::services::triage::models::{LiveFeedQuery, QueueFilters};
 use crate::views::triage_stats;
@@ -64,10 +62,7 @@ pub async fn live(engine: Inject<Arc<TriageEngine>>, request: Request) -> Respon
     let size = qmap.get("size").and_then(|s| s.parse::<usize>().ok());
     let query = LiveFeedQuery {
         range: qmap.get("range").cloned().unwrap_or_default(),
-        scope: qmap
-            .get("scope")
-            .cloned()
-            .unwrap_or_else(|| "watermark".into()),
+        scope: qmap.get("scope").cloned().unwrap_or_else(|| "watermark".into()),
         from: qmap.get("from").cloned().unwrap_or_default(),
         to: qmap.get("to").cloned().unwrap_or_default(),
         size,
@@ -108,8 +103,7 @@ pub async fn stream(engine: Inject<Arc<TriageEngine>>, request: Request) -> Even
             }
             if (scope.is_empty() || scope == "batch24h")
                 && let Ok(b24_json) = serde_json::to_string(&if compact {
-                    eng.get_batch24h_snapshot_compact(QueueFilters::default())
-                        .await
+                    eng.get_batch24h_snapshot_compact(QueueFilters::default()).await
                 } else {
                     eng.get_batch24h_snapshot(QueueFilters::default()).await
                 })

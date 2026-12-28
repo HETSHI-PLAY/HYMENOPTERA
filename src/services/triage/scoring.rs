@@ -6,8 +6,8 @@ use crate::services::misp_client::{MispIocHit, extract_iocs_from_alert};
 use crate::services::ollama_client::severity_label;
 use crate::services::triage::grouping::{make_group_id, merge_ip_intel_lists, recompute_group_metadata};
 use crate::services::triage::models::{
-    AlertWrapper, CandidateBucket, EmbeddingDedupEntry, MAX_DEDUP_SAMPLE_ALERTS, PreScoringConfig,
-    ScoreSignal, TriageBuckets, TriageGroup, format_ms_iso, now_ms,
+    AlertWrapper, CandidateBucket, EmbeddingDedupEntry, MAX_DEDUP_SAMPLE_ALERTS, PreScoringConfig, ScoreSignal,
+    TriageBuckets, TriageGroup, format_ms_iso, now_ms,
 };
 use crate::services::triage::polling::normalize_group_key;
 
@@ -63,10 +63,8 @@ pub fn check_frequency_spike(
         }
         let key = format!("{t_low}|{r_low}|{a_low}");
         if let Some(by_day) = counts_map.get(&key) {
-            let mut prev_days: Vec<(&String, &usize)> = by_day
-                .iter()
-                .filter(|(day, _)| day.as_str() < today_key)
-                .collect();
+            let mut prev_days: Vec<(&String, &usize)> =
+                by_day.iter().filter(|(day, _)| day.as_str() < today_key).collect();
             if prev_days.is_empty() {
                 continue;
             }
@@ -213,18 +211,12 @@ pub fn score_candidate(
         }
     }
 
-    let best_intel = cand.ip_intel.iter().max_by_key(|i| {
-        (
-            i.has_critical_outcome,
-            i.composite_score,
-            i.abuse_score.unwrap_or(0),
-        )
-    });
+    let best_intel = cand
+        .ip_intel
+        .iter()
+        .max_by_key(|i| (i.has_critical_outcome, i.composite_score, i.abuse_score.unwrap_or(0)));
     let fmt_intel = |intel: &crate::services::triage::models::IpIntelSummary| -> String {
-        let abuse = intel
-            .abuse_score
-            .map(|a| format!(", abuse {a}"))
-            .unwrap_or_default();
+        let abuse = intel.abuse_score.map(|a| format!(", abuse {a}")).unwrap_or_default();
         format!(
             "Neuropetra:{} ({}, risk {}{})",
             intel.ip, intel.verdict, intel.composite_score, abuse
@@ -362,11 +354,7 @@ pub fn score_candidate(
         PreScoreRoute::DropLowScore
     };
 
-    PreScoreDecision {
-        score,
-        route,
-        signals,
-    }
+    PreScoreDecision { score, route, signals }
 }
 
 pub fn build_direct_select_group(
@@ -552,12 +540,7 @@ pub fn dedup_candidates_by_embedding(
                 } else {
                     cand.tenant.clone()
                 };
-                let key = format!(
-                    "{}|{}|{}",
-                    tenant.to_ascii_lowercase(),
-                    rep.rule_id,
-                    cand.rule_id
-                );
+                let key = format!("{}|{}|{}", tenant.to_ascii_lowercase(), rep.rule_id, cand.rule_id);
                 let sample_agent = cand
                     .agents
                     .first()
@@ -616,11 +599,7 @@ pub fn dedup_candidates_by_embedding(
         }
     }
 
-    (
-        reps.into_iter().map(|(c, _)| c).collect(),
-        saved,
-        dedup_entries,
-    )
+    (reps.into_iter().map(|(c, _)| c).collect(), saved, dedup_entries)
 }
 
 pub fn current_utc_day_key() -> String {

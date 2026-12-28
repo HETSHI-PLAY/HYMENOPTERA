@@ -5,16 +5,14 @@ use regex::{Regex, RegexBuilder};
 use serde_json::Value;
 
 use crate::services::exclusions::{
-    evaluate_exclusions, extract_alert_timestamp, extract_http_status, extract_path_candidates,
-    extract_response_bytes, extract_src_ip, extract_user_agent, json_scalar_string, json_str,
-    normalize_path,
+    evaluate_exclusions, extract_alert_timestamp, extract_http_status, extract_path_candidates, extract_response_bytes,
+    extract_src_ip, extract_user_agent, json_scalar_string, json_str, normalize_path,
 };
 use crate::services::ollama_client::severity_label;
 use crate::services::triage::grouping::{make_group_id, recompute_group_metadata, resolve_tenant};
 use crate::services::triage::models::{
-    AgentRef, AlertWrapper, CandidateBucket, CandidateSample, DivertedGroupEntry,
-    ExcludedAlertEntry, ExclusionRule, LaneRoutingConfig, MAX_DIVERTED_SAMPLE_ALERTS,
-    TriageBuckets, TriageGroup, now_ms, parse_iso_ms, random_hex,
+    AgentRef, AlertWrapper, CandidateBucket, CandidateSample, DivertedGroupEntry, ExcludedAlertEntry, ExclusionRule,
+    LaneRoutingConfig, MAX_DIVERTED_SAMPLE_ALERTS, TriageBuckets, TriageGroup, now_ms, parse_iso_ms, random_hex,
 };
 
 const TWENTY_FOUR_HOURS_MS: i64 = 24 * 60 * 60 * 1000;
@@ -126,19 +124,12 @@ pub fn classify_lane(rule_id: &str, rule_level: i64, cfg: &LaneRoutingConfig) ->
 }
 
 pub fn extract_dpkg_package(raw: &Value) -> Option<String> {
-    if let Some(pkg) = json_scalar_string(raw, &["data", "dpkg_package"])
-        .or_else(|| json_scalar_string(raw, &["data", "package"]))
+    if let Some(pkg) =
+        json_scalar_string(raw, &["data", "dpkg_package"]).or_else(|| json_scalar_string(raw, &["data", "package"]))
     {
-        let pkg_name = pkg
-            .split(':')
-            .next()
-            .unwrap_or(&pkg)
-            .trim()
-            .to_owned();
+        let pkg_name = pkg.split(':').next().unwrap_or(&pkg).trim().to_owned();
         if !pkg_name.is_empty() {
-            if let Some(ver) = json_scalar_string(raw, &["data", "version"])
-                .filter(|v| !v.trim().is_empty())
-            {
+            if let Some(ver) = json_scalar_string(raw, &["data", "version"]).filter(|v| !v.trim().is_empty()) {
                 return Some(format!("{pkg_name} {}", ver.trim()));
             }
             return Some(pkg_name);
@@ -320,28 +311,17 @@ fn record_diverted_hit(
     {
         entry.rule_descriptions.push(prep.rule_desc.clone());
     }
-    if entry
-        .first_seen
-        .as_ref()
-        .is_none_or(|cur| prep.ts_iso < *cur)
-    {
+    if entry.first_seen.as_ref().is_none_or(|cur| prep.ts_iso < *cur) {
         entry.first_seen = Some(prep.ts_iso.clone());
     }
-    if entry
-        .last_seen
-        .as_ref()
-        .is_none_or(|cur| prep.ts_iso > *cur)
-    {
+    if entry.last_seen.as_ref().is_none_or(|cur| prep.ts_iso > *cur) {
         entry.last_seen = Some(prep.ts_iso.clone());
     }
     for v in extract_unique_context_values(raw, lane) {
         push_unique_capped(&mut entry.unique_values, Some(v), MAX_UNIQUE_VALUES_PER_GROUP);
     }
     if entry.sample_alerts.len() < MAX_DIVERTED_SAMPLE_ALERTS
-        && !entry
-            .sample_alerts
-            .iter()
-            .any(|a| a.alert_id == prep.hit.alert_id)
+        && !entry.sample_alerts.iter().any(|a| a.alert_id == prep.hit.alert_id)
     {
         entry.sample_alerts.push(prep.hit.clone());
         entry.sample_count = entry.sample_alerts.len();
@@ -358,8 +338,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
     for hit in hits {
         let aid = &hit.alert_id;
         if opts.skip_seen
-            && (seen_ref.is_some_and(|s| s.contains(aid))
-                || opts.excluded_ids.is_some_and(|m| m.contains_key(aid)))
+            && (seen_ref.is_some_and(|s| s.contains(aid)) || opts.excluded_ids.is_some_and(|m| m.contains_key(aid)))
         {
             out.already_seen_count += 1;
             continue;
@@ -444,12 +423,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
 
         match prep.lane {
             "diverted_a" => {
-                let key = format!(
-                    "{}|{}|{}",
-                    prep.tenant.to_ascii_lowercase(),
-                    prep.agent_name,
-                    prep.day
-                );
+                let key = format!("{}|{}|{}", prep.tenant.to_ascii_lowercase(), prep.agent_name, prep.day);
                 record_diverted_hit(
                     &mut diverted_a_map,
                     key,
@@ -463,12 +437,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
                 continue;
             }
             "diverted_b" => {
-                let key = format!(
-                    "{}|{}|{}",
-                    prep.tenant.to_ascii_lowercase(),
-                    prep.agent_name,
-                    prep.hour
-                );
+                let key = format!("{}|{}|{}", prep.tenant.to_ascii_lowercase(), prep.agent_name, prep.hour);
                 record_diverted_hit(
                     &mut diverted_b_map,
                     key,
@@ -482,8 +451,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
                 continue;
             }
             "lane_2" | "lane_3" | "lane_4" => {
-                let official_noise =
-                    rule_in_list(&prep.rule_id, &opts.lane_cfg.official_noise_rule_ids);
+                let official_noise = rule_in_list(&prep.rule_id, &opts.lane_cfg.official_noise_rule_ids);
                 if official_noise {
                     out.excluded_count += 1;
                     *out.daily_noise_filtered.entry(prep.day.clone()).or_insert(0) += 1;
@@ -491,10 +459,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
                         prep.hit.alert_id.clone(),
                         ExcludedAlertEntry {
                             rule_id: "lane-official-noise".into(),
-                            rule_label: format!(
-                                "Rule {} ({}) — Noise Resmi",
-                                prep.rule_id, prep.rule_desc
-                            ),
+                            rule_label: format!("Rule {} ({}) — Noise Resmi", prep.rule_id, prep.rule_desc),
                             at: Some(prep.ts_iso.clone()),
                         },
                     ));
@@ -540,12 +505,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
                 prep.agent_name,
                 prep.hour
             ),
-            "lane_3" => format!(
-                "{}|{}|{}",
-                prep.tenant.to_ascii_lowercase(),
-                prep.agent_name,
-                prep.hour
-            ),
+            "lane_3" => format!("{}|{}|{}", prep.tenant.to_ascii_lowercase(), prep.agent_name, prep.hour),
             _ => format!(
                 "{}|{}|{}|{}|{}",
                 prep.tenant.to_ascii_lowercase(),
@@ -631,11 +591,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
             cand.last_seen = Some(prep.ts_iso.clone());
         }
 
-        if let Some(arr) = raw
-            .get("rule")
-            .and_then(|r| r.get("groups"))
-            .and_then(Value::as_array)
-        {
+        if let Some(arr) = raw.get("rule").and_then(|r| r.get("groups")).and_then(Value::as_array) {
             for g in arr {
                 if let Some(s) = g.as_str().map(str::trim)
                     && !s.is_empty()
@@ -688,11 +644,7 @@ pub fn route_and_aggregate_lanes(hits: &[AlertWrapper], opts: LaneRouteOptions<'
                 url: first_path,
                 http_status: (!http_status.is_empty()).then_some(http_status),
                 user_agent: ua,
-                full_log: json_str(raw, &["full_log"])
-                    .unwrap_or("")
-                    .chars()
-                    .take(300)
-                    .collect(),
+                full_log: json_str(raw, &["full_log"]).unwrap_or("").chars().take(300).collect(),
             });
         }
     }
@@ -777,7 +729,12 @@ pub fn build_lane_auto_pass_group(cand: &CandidateBucket, trigger_desc: &str) ->
     if !cand.dpkg_same_hour.is_empty() {
         notes.push(format!(
             "dpkg jam yang sama: {}",
-            cand.dpkg_same_hour.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+            cand.dpkg_same_hour
+                .iter()
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
     let extra = if notes.is_empty() {
@@ -807,9 +764,7 @@ pub fn build_lane_auto_pass_group(cand: &CandidateBucket, trigger_desc: &str) ->
         source_ips: Vec::new(),
         rule_ids: Vec::new(),
         alert_count: cand.alerts.len(),
-        ai_reasoning: format!(
-            "Lolos otomatis tanpa LLM pada {lane_label}: {trigger_desc}.{extra}"
-        ),
+        ai_reasoning: format!("Lolos otomatis tanpa LLM pada {lane_label}: {trigger_desc}.{extra}"),
         ai_model: "lane-router:auto-pass".into(),
         first_seen: cand.first_seen.clone(),
         last_seen: cand.last_seen.clone(),

@@ -29,10 +29,7 @@ pub fn render_top_excluded_rows(rows: &[ExcludedRuleHit]) -> String {
         let tenant_badge = if r.tenant.trim().is_empty() {
             r#"<span class="chip">Global</span>"#.to_owned()
         } else {
-            format!(
-                r#"<span class="chip mode-reporting">{}</span>"#,
-                esc(&r.tenant)
-            )
+            format!(r#"<span class="chip mode-reporting">{}</span>"#, esc(&r.tenant))
         };
         let last = r
             .last_at

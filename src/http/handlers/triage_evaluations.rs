@@ -7,8 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::http::handlers::{
-    app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map,
-    wants_ssr,
+    app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map, wants_ssr,
 };
 use crate::services::triage::models::{AiEvalQuery, AiEvaluationsResponse};
 use crate::services::triage::{SaveEvaluationInput, TriageEngine};

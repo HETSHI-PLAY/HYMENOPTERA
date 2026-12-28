@@ -11,11 +11,7 @@ use crate::services::auth_store::{AuthStore, AuthUser};
 pub struct CurrentUser(pub AuthUser);
 
 #[middleware]
-pub async fn require_auth(
-    auth: Inject<Arc<AuthStore>>,
-    mut request: Request,
-    next: Next,
-) -> Response {
+pub async fn require_auth(auth: Inject<Arc<AuthStore>>, mut request: Request, next: Next) -> Response {
     if !auth.auth_enabled {
         return next.run(request).await;
     }
@@ -38,11 +34,7 @@ pub async fn require_auth(
 }
 
 #[middleware]
-pub async fn require_admin(
-    auth: Inject<Arc<AuthStore>>,
-    request: Request,
-    next: Next,
-) -> Response {
+pub async fn require_admin(auth: Inject<Arc<AuthStore>>, request: Request, next: Next) -> Response {
     if !auth.auth_enabled {
         return Response::new((
             StatusCode::BAD_REQUEST,
@@ -76,11 +68,7 @@ pub async fn require_admin(
 }
 
 #[middleware]
-pub async fn require_admin_if_auth_enabled(
-    auth: Inject<Arc<AuthStore>>,
-    request: Request,
-    next: Next,
-) -> Response {
+pub async fn require_admin_if_auth_enabled(auth: Inject<Arc<AuthStore>>, request: Request, next: Next) -> Response {
     if !auth.auth_enabled {
         return next.run(request).await;
     }

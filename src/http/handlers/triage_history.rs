@@ -7,8 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::http::handlers::{
-    app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map,
-    wants_ssr,
+    app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map, wants_ssr,
 };
 use crate::services::triage::TriageEngine;
 use crate::services::triage::history::PromoteRequest;
@@ -37,10 +36,7 @@ pub async fn promote_queue(engine: Inject<Arc<TriageEngine>>, request: Request) 
     }
 }
 
-pub async fn get_handoff(
-    engine: Inject<Arc<TriageEngine>>,
-    Params(params): Params<HandoffTokenParam>,
-) -> Response {
+pub async fn get_handoff(engine: Inject<Arc<TriageEngine>>, Params(params): Params<HandoffTokenParam>) -> Response {
     match engine.get_handoff(&params.token).await {
         Ok(handoff) => json_ok(json!({
             "ok": true,
@@ -52,10 +48,7 @@ pub async fn get_handoff(
 
 pub async fn list_history(engine: Inject<Arc<TriageEngine>>, request: Request) -> Response {
     let qmap = parse_query_map(&request);
-    let limit = qmap
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(200);
+    let limit = qmap.get("limit").and_then(|s| s.parse::<usize>().ok()).unwrap_or(200);
     let query = HistoryQuery {
         tenant: qmap.get("tenant").cloned().unwrap_or_default(),
         q: qmap.get("q").cloned().unwrap_or_default(),

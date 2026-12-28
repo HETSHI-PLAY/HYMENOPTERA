@@ -15,10 +15,7 @@ struct TempDirGuard {
 impl TempDirGuard {
     fn new(prefix: &str) -> Self {
         let seq = DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "hymenoptera-srv-{prefix}-{}-{seq}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("hymenoptera-srv-{prefix}-{}-{seq}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         Self { path: dir }
     }
@@ -284,13 +281,8 @@ async fn auth_guard_uses_hymenoptera_session_cookie_and_rbac() {
         .assert_ok();
 
     // Logout revokes session
-    let logout = app
-        .post("/api/auth/logout")
-        .with_cookies_from(&login)
-        .await;
-    logout
-        .assert_ok()
-        .assert_header_contains("set-cookie", "Max-Age=0");
+    let logout = app.post("/api/auth/logout").with_cookies_from(&login).await;
+    logout.assert_ok().assert_header_contains("set-cookie", "Max-Age=0");
 
     app.get("/api/triage/queue")
         .with_cookies_from(&login)
@@ -334,9 +326,7 @@ async fn hash_credential_command_outputs_node_compatible_scrypt_hash() {
     let dir = TempDirGuard::new("cli");
     let app = app_open(&dir);
 
-    let res = app
-        .command("hash-credential hash mysecret123")
-        .await;
+    let res = app.command("hash-credential hash mysecret123").await;
     res.assert_successful();
 
     let out = res.output().trim().to_owned();
@@ -514,17 +504,11 @@ async fn config_js_auto_derives_public_url_from_request_host_for_dhcp() {
         ],
     );
 
-    let lan_a = app
-        .get("/config.js")
-        .header("host", "192.168.1.55:9999")
-        .await;
+    let lan_a = app.get("/config.js").header("host", "192.168.1.55:9999").await;
     lan_a.assert_ok();
     assert!(lan_a.text().contains("\"publicUrl\":\"http://192.168.1.55:9999\""));
 
-    let lan_b = app
-        .get("/config.js")
-        .header("host", "10.10.2.88:9999")
-        .await;
+    let lan_b = app.get("/config.js").header("host", "10.10.2.88:9999").await;
     lan_b.assert_ok();
     assert!(lan_b.text().contains("\"publicUrl\":\"http://10.10.2.88:9999\""));
 
@@ -627,7 +611,10 @@ async fn hymenoptera_setup_command_initializes_env_and_preserves_existing_secret
 
     let app_key1 = extract(&body1, "APP_KEY");
     let pg_pw1 = extract(&body1, "PGPASSWORD");
-    assert!(app_key1.starts_with("base64:"), "APP_KEY must start with base64:: {app_key1}");
+    assert!(
+        app_key1.starts_with("base64:"),
+        "APP_KEY must start with base64:: {app_key1}"
+    );
     let decoded = BASE64
         .decode(app_key1.trim_start_matches("base64:"))
         .expect("decode base64 APP_KEY");
@@ -641,21 +628,12 @@ async fn hymenoptera_setup_command_initializes_env_and_preserves_existing_secret
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&env_path)
-            .expect("stat .env")
-            .permissions()
-            .mode()
-            & 0o777;
+        let mode = std::fs::metadata(&env_path).expect("stat .env").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
     }
 
     let second = app
-        .command_args([
-            "setup",
-            "--env-file",
-            &env_str,
-            "--non-interactive",
-        ])
+        .command_args(["setup", "--env-file", &env_str, "--non-interactive"])
         .await;
     second.assert_successful();
 
@@ -700,12 +678,9 @@ async fn hymenoptera_doctor_command_outputs_json_and_flags_invalid_admin_hash() 
     .await
     .assert_successful();
 
-    let ok_res = app
-        .command_args(["doctor", "--env-file", &good_str, "--json"])
-        .await;
+    let ok_res = app.command_args(["doctor", "--env-file", &good_str, "--json"]).await;
     ok_res.assert_successful();
-    let ok_json: serde_json::Value =
-        serde_json::from_str(ok_res.output().trim()).expect("valid doctor json");
+    let ok_json: serde_json::Value = serde_json::from_str(ok_res.output().trim()).expect("valid doctor json");
     assert_eq!(ok_json["ok"], json!(true));
     assert_eq!(ok_json["errors"], json!(0));
 
@@ -717,12 +692,9 @@ async fn hymenoptera_doctor_command_outputs_json_and_flags_invalid_admin_hash() 
     )
     .expect("write bad env");
 
-    let bad_res = app
-        .command_args(["doctor", "--env-file", &bad_str, "--json"])
-        .await;
+    let bad_res = app.command_args(["doctor", "--env-file", &bad_str, "--json"]).await;
     bad_res.assert_exit_code(1);
-    let bad_json: serde_json::Value =
-        serde_json::from_str(bad_res.output().trim()).expect("valid bad doctor json");
+    let bad_json: serde_json::Value = serde_json::from_str(bad_res.output().trim()).expect("valid bad doctor json");
     assert_eq!(bad_json["ok"], json!(false));
     assert_eq!(bad_json["errors"], json!(1));
 }
@@ -785,7 +757,11 @@ async fn rust_ssr_views_escape_html_and_serve_fragment_endpoints() {
     let eval_ssr = app.get("/api/triage/evaluations?ssr=1").await;
     eval_ssr.assert_ok();
     let eval_json = eval_ssr.json();
-    assert!(eval_json["ssr"]["confusionRowsHtml"].as_str().is_some_and(|s| s.contains("AI: True Positive")));
+    assert!(
+        eval_json["ssr"]["confusionRowsHtml"]
+            .as_str()
+            .is_some_and(|s| s.contains("AI: True Positive"))
+    );
 
     let frag = app.get("/api/triage/fragments/evaluations-confusion").await;
     frag.assert_ok()

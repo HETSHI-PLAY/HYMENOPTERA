@@ -24,13 +24,7 @@ pub const RATE_LIMIT_MAX_ENTRIES: usize = 10_000;
 
 const DUMMY_PASSWORD_HASH: &str = "scrypt$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
 
-const COOKIE_ENCODE_SET: &AsciiSet = &CONTROLS
-    .add(b' ')
-    .add(b'"')
-    .add(b'%')
-    .add(b';')
-    .add(b'\\')
-    .add(b',');
+const COOKIE_ENCODE_SET: &AsciiSet = &CONTROLS.add(b' ').add(b'"').add(b'%').add(b';').add(b'\\').add(b',');
 
 const SCHEMA_STATEMENTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS users (
@@ -155,8 +149,8 @@ pub fn hash_password(password: &str) -> Result<String, AppError> {
         return Err(AppError::bad_request("Password wajib diisi"));
     }
     let salt = random_hex(16);
-    let params = ScryptParams::new(14, 8, 1, 64)
-        .map_err(|e| AppError::with_status(500, format!("Scrypt params error: {e}")))?;
+    let params =
+        ScryptParams::new(14, 8, 1, 64).map_err(|e| AppError::with_status(500, format!("Scrypt params error: {e}")))?;
     let mut derived = [0u8; 64];
     scrypt(password.as_bytes(), salt.as_bytes(), &params, &mut derived)
         .map_err(|e| AppError::with_status(500, format!("Scrypt hash error: {e}")))?;
@@ -192,8 +186,7 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
 pub fn is_valid_password_hash(val: &str) -> bool {
     let trimmed = val.trim();
     let mut parts = trimmed.split('$');
-    let (Some("scrypt"), Some(salt), Some(hash), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
+    let (Some("scrypt"), Some(salt), Some(hash), None) = (parts.next(), parts.next(), parts.next(), parts.next())
     else {
         return false;
     };
@@ -267,10 +260,7 @@ pub fn extract_session_token(headers: &HeaderMap) -> Option<String> {
             return Some(tok.clone());
         }
     }
-    if let Some(auth_hdr) = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-    {
+    if let Some(auth_hdr) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
         let trimmed = auth_hdr.trim();
         if trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
             let token = trimmed[7..].trim();
@@ -507,10 +497,7 @@ impl AuthStore {
         for target_key in [key, ip_key] {
             if !map.contains_key(&target_key)
                 && map.len() >= RATE_LIMIT_MAX_ENTRIES
-                && let Some(oldest) = map
-                    .iter()
-                    .min_by_key(|(_, v)| v.reset_at_ms)
-                    .map(|(k, _)| k.clone())
+                && let Some(oldest) = map.iter().min_by_key(|(_, v)| v.reset_at_ms).map(|(k, _)| k.clone())
             {
                 map.remove(&oldest);
             }
@@ -873,11 +860,7 @@ impl AuthStore {
         Ok(())
     }
 
-    async fn revoke_user_sessions(
-        &self,
-        user_id: &str,
-        except_token: Option<&str>,
-    ) -> Result<(), AppError> {
+    async fn revoke_user_sessions(&self, user_id: &str, except_token: Option<&str>) -> Result<(), AppError> {
         let except_hash = except_token.map(hash_session_token);
         match &self.backend {
             AuthBackend::Postgres(pool) => {
@@ -898,10 +881,9 @@ impl AuthStore {
             }
             AuthBackend::Memory(mem) => {
                 let mut guard = mem.write().await;
-                guard.sessions.retain(|k, s| {
-                    !(s.user_id == user_id
-                        && except_hash.as_ref().is_none_or(|ex| ex != k))
-                });
+                guard
+                    .sessions
+                    .retain(|k, s| !(s.user_id == user_id && except_hash.as_ref().is_none_or(|ex| ex != k)));
             }
         }
         Ok(())
@@ -930,15 +912,13 @@ impl AuthStore {
 
         match &self.backend {
             AuthBackend::Postgres(pool) => {
-                sqlx::query(
-                    "UPDATE users SET password_hash = $1, updated_at = $2::timestamptz WHERE id = $3",
-                )
-                .bind(&next_hash)
-                .bind(&now)
-                .bind(user_id)
-                .execute(pool)
-                .await
-                .map_err(pg_err)?;
+                sqlx::query("UPDATE users SET password_hash = $1, updated_at = $2::timestamptz WHERE id = $3")
+                    .bind(&next_hash)
+                    .bind(&now)
+                    .bind(user_id)
+                    .execute(pool)
+                    .await
+                    .map_err(pg_err)?;
             }
             AuthBackend::Memory(mem) => {
                 let mut guard = mem.write().await;
@@ -1037,10 +1017,7 @@ impl AuthStore {
             None => target.role.clone(),
         };
         let next_active = input.is_active.unwrap_or(target.is_active);
-        let has_pw_change = input
-            .password
-            .as_deref()
-            .is_some_and(|p| !p.is_empty());
+        let has_pw_change = input.password.as_deref().is_some_and(|p| !p.is_empty());
         let next_pw_hash = if has_pw_change {
             let pw = validate_password(input.password.as_deref().unwrap_or_default())?;
             hash_password(&pw)?
@@ -1049,20 +1026,13 @@ impl AuthStore {
         };
 
         if actor_user.is_some_and(|a| a.id == target_id) && !next_active {
-            return Err(AppError::bad_request(
-                "Tidak dapat menonaktifkan akun Anda sendiri",
-            ));
+            return Err(AppError::bad_request("Tidak dapat menonaktifkan akun Anda sendiri"));
         }
 
         let was_active_admin = target.role == "admin" && target.is_active;
         let remains_active_admin = next_role == "admin" && next_active;
-        if was_active_admin
-            && !remains_active_admin
-            && self.count_other_active_admins(target_id).await? < 1
-        {
-            return Err(AppError::bad_request(
-                "Harus ada minimal satu akun admin yang aktif",
-            ));
+        if was_active_admin && !remains_active_admin && self.count_other_active_admins(target_id).await? < 1 {
+            return Err(AppError::bad_request("Harus ada minimal satu akun admin yang aktif"));
         }
 
         let now = now_iso();
@@ -1115,11 +1085,7 @@ impl AuthStore {
         Ok(updated.into_auth_user())
     }
 
-    pub async fn delete_user(
-        &self,
-        target_id: &str,
-        actor_user: Option<&AuthUser>,
-    ) -> Result<(), AppError> {
+    pub async fn delete_user(&self, target_id: &str, actor_user: Option<&AuthUser>) -> Result<(), AppError> {
         if actor_user.is_some_and(|a| a.id == target_id) {
             return Err(AppError::bad_request(
                 "Tidak dapat menghapus akun Anda sendiri yang sedang login",
@@ -1130,10 +1096,7 @@ impl AuthStore {
             .await?
             .ok_or_else(|| AppError::not_found("User tidak ditemukan"))?;
 
-        if target.role == "admin"
-            && target.is_active
-            && self.count_other_active_admins(target_id).await? < 1
-        {
+        if target.role == "admin" && target.is_active && self.count_other_active_admins(target_id).await? < 1 {
             return Err(AppError::bad_request(
                 "Tidak dapat menghapus satu-satunya admin yang aktif",
             ));
@@ -1156,11 +1119,7 @@ impl AuthStore {
     }
 }
 
-async fn connect_with_retry(
-    pool: &PgPool,
-    max_attempts: usize,
-    delay: Duration,
-) -> Result<(), AppError> {
+async fn connect_with_retry(pool: &PgPool, max_attempts: usize, delay: Duration) -> Result<(), AppError> {
     let mut last_err: Option<sqlx::Error> = None;
     for attempt in 1..=max_attempts {
         match sqlx::query("SELECT 1").execute(pool).await {

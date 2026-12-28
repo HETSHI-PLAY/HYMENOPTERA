@@ -4,9 +4,7 @@ use laravel::container::Inject;
 use laravel::http::{Json, Request, Response, StatusCode};
 use serde::Deserialize;
 
-use crate::http::handlers::{
-    app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map,
-};
+use crate::http::handlers::{app_error_response, current_actor_label, json_ok, parse_json_body_as, parse_query_map};
 use crate::services::triage::history::PromoteRequest;
 use crate::services::triage::models::QueueFilters;
 use crate::services::triage::{Batch24hRunInput, IgnoreAndExcludeInput, TriageEngine};

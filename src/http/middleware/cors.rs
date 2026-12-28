@@ -21,10 +21,7 @@ pub fn is_private_or_local_origin(origin: &str) -> bool {
         }
         Some(url::Host::Ipv4(ip)) => {
             let octets = ip.octets();
-            ip.is_loopback()
-                || ip.is_private()
-                || ip.is_link_local()
-                || (octets[0] == 100 && (octets[1] & 0xc0) == 64)
+            ip.is_loopback() || ip.is_private() || ip.is_link_local() || (octets[0] == 100 && (octets[1] & 0xc0) == 64)
         }
         Some(url::Host::Ipv6(ip)) => {
             let segs = ip.segments();
@@ -103,10 +100,7 @@ pub async fn api_cors(request: Request, next: Next) -> Response {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, orig_val);
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
     } else {
-        headers.insert(
-            header::ACCESS_CONTROL_ALLOW_ORIGIN,
-            HeaderValue::from_static("*"),
-        );
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
         if has_origin {
             headers.insert(header::VARY, HeaderValue::from_static("Origin"));
         }

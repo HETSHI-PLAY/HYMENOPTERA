@@ -20,17 +20,13 @@ pub fn resolve_batch24h_window(
     let raw_until = until.unwrap_or("").trim();
 
     if raw_range.eq_ignore_ascii_case("custom") || !raw_since.is_empty() {
-        let since_ms = parse_iso_ms(raw_since).ok_or_else(|| {
-            AppError::bad_request("Parameter waktu 'since' tidak valid (gunakan ISO timestamp).")
-        })?;
+        let since_ms = parse_iso_ms(raw_since)
+            .ok_or_else(|| AppError::bad_request("Parameter waktu 'since' tidak valid (gunakan ISO timestamp)."))?;
         let until_ms = if raw_until.is_empty() {
             now_val
         } else {
-            parse_iso_ms(raw_until).ok_or_else(|| {
-                AppError::bad_request(
-                    "Parameter waktu 'until' tidak valid (gunakan ISO timestamp).",
-                )
-            })?
+            parse_iso_ms(raw_until)
+                .ok_or_else(|| AppError::bad_request("Parameter waktu 'until' tidak valid (gunakan ISO timestamp)."))?
         };
         if since_ms >= until_ms {
             return Err(AppError::bad_request(
@@ -39,9 +35,7 @@ pub fn resolve_batch24h_window(
         }
         let max_span_ms = 14 * 24 * 60 * 60_000;
         if until_ms - since_ms > max_span_ms {
-            return Err(AppError::bad_request(
-                "Rentang tarik batch maksimal 14 hari.",
-            ));
+            return Err(AppError::bad_request("Rentang tarik batch maksimal 14 hari."));
         }
         return Ok(ResolvedBatch24hWindow {
             range: "custom".to_owned(),
@@ -52,11 +46,7 @@ pub fn resolve_batch24h_window(
         });
     }
 
-    let chosen_range = if raw_range.is_empty() {
-        "24h"
-    } else {
-        raw_range
-    };
+    let chosen_range = if raw_range.is_empty() { "24h" } else { raw_range };
     let span_ms = poll_range_ms(chosen_range).ok_or_else(|| {
         AppError::bad_request(format!(
             "Rentang batch tidak dikenal: {chosen_range}. Pilih 15m, 1h, 6h, 12h, 24h, 3d, 7d, atau custom."
@@ -104,11 +94,7 @@ pub fn resolve_alerts_for_exclusion(
                 "Alert yang dipilih tidak ditemukan dalam grup ini.",
             ));
         }
-        return Ok((
-            selected,
-            grp.tenant_mapped.clone(),
-            grp.incident_title.clone(),
-        ));
+        return Ok((selected, grp.tenant_mapped.clone(), grp.incident_title.clone()));
     }
 
     let clean_group_ids: Vec<String> = group_ids

@@ -6,8 +6,7 @@ use laravel::routing::Params;
 use serde::Deserialize;
 
 use crate::http::handlers::{
-    app_error_response, json_created, json_ok, parse_json_body_as, parse_json_value,
-    parse_query_map,
+    app_error_response, json_created, json_ok, parse_json_body_as, parse_json_value, parse_query_map,
 };
 use crate::services::triage::{SuggestExclusionInput, TriageEngine};
 
@@ -55,10 +54,7 @@ pub async fn update(
     }
 }
 
-pub async fn destroy(
-    engine: Inject<Arc<TriageEngine>>,
-    Params(params): Params<ExclusionIdParam>,
-) -> Response {
+pub async fn destroy(engine: Inject<Arc<TriageEngine>>, Params(params): Params<ExclusionIdParam>) -> Response {
     match engine.delete_exclusion_rule(&params.id).await {
         Ok(payload) => json_ok(payload),
         Err(err) => app_error_response(err),
