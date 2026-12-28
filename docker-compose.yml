@@ -1,0 +1,63 @@
+services:
+  postgres:
+    # Default memakai malisper/pgrust (beta, kompatibel Postgres wire-protocol).
+    # Bisa di-override via POSTGRES_IMAGE=postgres:16-alpine di .env untuk fallback stabil.
+    image: ${POSTGRES_IMAGE:-malisper/pgrust:v0.4-beta}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-hymenoptera}
+      POSTGRES_USER: ${PGUSER:-hymenoptera}
+      # Set PGPASSWORD kuat di file .env sebelum deploy ke production
+      POSTGRES_PASSWORD: ${PGPASSWORD:-hymenoptera_dev_change_me}
+    volumes:
+      - hymenoptera_pgrust_data:/var/lib/postgresql/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-hymenoptera} -d ${PGDATABASE:-hymenoptera} || psql -U ${PGUSER:-hymenoptera} -d ${PGDATABASE:-hymenoptera} -c 'SELECT 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  hymenoptera:
+    build:
+      context: .
+      args:
+        RUST_BUILD_JOBS: "${CARGO_BUILD_JOBS:-}"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${PORT:-9999}:9999"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 9999
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 9999
+      DATA_DIR: /app/data
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${PGDATABASE:-hymenoptera}
+      PGUSER: ${PGUSER:-hymenoptera}
+      # Pastikan PGPASSWORD di .env cocok dengan service postgres
+      PGPASSWORD: ${PGPASSWORD:-hymenoptera_dev_change_me}
+    volumes:
+      - hymenoptera_data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  hymenoptera_pgrust_data:
+  hymenoptera_data:

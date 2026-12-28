@@ -1,0 +1,57 @@
+# Build output and caches
+/target
+/node_modules
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
+
+# Local environment, secrets, keys & certificates
+.env
+.env.*
+!.env.example
+/.cargo/config.local.toml
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.jks
+*.secret
+*.secrets
+.*_config.key
+
+# Runtime data, persisted state, temp/backup files & logs
+/data
+/design
+/storage/logs/*
+/storage/app/*
+triage_config.json
+triage_state.json
+batch24h_state.json
+case_history.json
+ai_evaluations.json
+*.csv
+*.db
+*.sqlite*
+*.log
+*.tmp
+*.bak
+
+# Repository metadata, local notes, AI agent files & editor config
+/.git
+/.github
+/.agent
+/.agents
+/.idea
+/.vscode
+/docs
+AGENTS.md
+CLAUDE.md
+DESIGN.md
+*.md
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
